@@ -268,6 +268,21 @@ export function browserName(program, helloName) {
     return found[1];
 }
 
+// Words a browser's desktop entry contains (google-chrome, com.brave.Browser,
+// microsoft-edge, org.chromium.Chromium...).
+const BROWSER_ENTRY_WORDS = ['chrome', 'chromium', 'brave', 'edge', 'vivaldi', 'opera', 'yandex', 'firefox'];
+
+/**
+ * The browser's desktop entry from CHROME_DESKTOP, without ".desktop", or ''
+ * when it names another app. Electron apps (the Claude app, VS Code, Slack...)
+ * set CHROME_DESKTOP to their own entry, and a browser they start inherits it.
+ */
+export function browserDesktopHint(value) {
+    const entry = (value ?? '').replace(/\.desktop$/, '');
+    const lower = entry.toLowerCase();
+    return BROWSER_ENTRY_WORDS.some(word => lower.includes(word)) ? entry : '';
+}
+
 function seenFile(stateDir) {
     return GLib.build_filenamev([stateDir, 'earful', 'bridge-seen.json']);
 }

@@ -200,6 +200,11 @@ function cleanup(root) {
     check(Setup.browserName('/opt/vivaldi/vivaldi-bin', 'Chromium') === 'Vivaldi', 'and Vivaldi, which says Chromium');
     check(Setup.browserName('/opt/brave.com/brave-origin/brave', 'Brave') === 'Brave Origin',
         'Brave Origin is told apart from Brave');
+    check(Setup.browserDesktopHint('google-chrome.desktop') === 'google-chrome', 'CHROME_DESKTOP of a browser is used');
+    check(Setup.browserDesktopHint('com.brave.Browser.desktop') === 'com.brave.Browser', 'also a Flatpak-style name');
+    check(Setup.browserDesktopHint('com.anthropic.Claude.desktop') === '',
+        'CHROME_DESKTOP left by an app that started the browser is ignored');
+    check(Setup.browserDesktopHint(null) === '', 'no CHROME_DESKTOP, no hint');
 }
 
 print(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

@@ -22,6 +22,7 @@ Fixed
 - Long site names end in "…" instead of widening the menu.
 - Pausing a player no longer makes the menu a little wider or narrower.
 - A new popup comes in in its cover's colors instead of changing color as it appears.
+- Browser tabs belong to the browser again when another app started it (for example a scheduled task in the Claude app): they showed that app's icon, and clicking opened that app instead of the tab.
 
 ## 0.2.3 (2026-11-05)
 

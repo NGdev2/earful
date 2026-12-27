@@ -24,7 +24,9 @@ if (!programArgs.includes(PRIVATE_FLAG)) {
     launcher.setenv('XDG_RUNTIME_DIR', runtimeDir, true);
     // The helper notes which browsers it served; keep that out of the real home.
     launcher.setenv('XDG_STATE_HOME', `${runtimeDir}/state`, true);
-    launcher.unsetenv('CHROME_DESKTOP');
+    // As when the Claude app or another Electron app started the browser:
+    // its own entry must not become the tabs' app.
+    launcher.setenv('CHROME_DESKTOP', 'com.anthropic.Claude.desktop', true);
     // Keep GVfs daemons from starting on the private bus.
     launcher.setenv('GIO_USE_VFS', 'local', true);
     const proc = launcher.spawnv(['dbus-run-session', '--', 'gjs', '-m', SELF, PRIVATE_FLAG]);
