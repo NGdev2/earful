@@ -52,7 +52,7 @@ check '[ "$(enabled)" = "['"'"'other@test'"'"', '"'"'$UUID'"'"']" ]' "switched o
 check '! gsettings get org.gnome.shell disabled-extensions | grep -q earful' "removed from the switched-off list"
 check 'grep -q "\"path\": \"$EXT/bridge/earful-host.js\"" "$CHROME"' "Chrome set up right away"
 check 'grep -q allowed_extensions "$FIREFOX"' "Firefox set up right away"
-check '[ -f "$XDG_DATA_HOME/earful/browser-extension/manifest.json" ]' "add-on copied for Load unpacked"
+check '[ -f "$XDG_DATA_HOME/earful/browser-extension/manifest.json" ]' "add-on copied for developers"
 check 'grep -q "Restart your computer" "$WORK/install.log"' "tells the user to restart once"
 
 sh "$ROOT/install.sh" > "$WORK/install2.log" 2>&1
