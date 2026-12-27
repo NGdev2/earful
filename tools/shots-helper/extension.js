@@ -187,7 +187,7 @@ export default class ShotsHelper extends Extension {
         const earful = Main.panel.statusArea['earful@NGdev2.github.io'];
         const settings = earful._settings;
         // Popups go to the other corner so they don't cover the menu.
-        settings.set_string('toast-position', 'bottom-right');
+        settings.set_int('toast-y', 100);
         const menu = async (style, design, color = 'cover', name = '') => {
             settings.set_string('menu-style', style);
             settings.set_string('design', design);
@@ -827,6 +827,44 @@ export default class ShotsHelper extends Extension {
             await wait(800);
             result.push(`example-restyle ${popups().some(t => isExample(t) && t.styleName === 'mini')}`);
             settings.reset('popup-style');
+            await wait(800);
+
+            // The sliders move the example right away: top, middle, bottom,
+            // then the left edge and the middle across.
+            const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+            const margin = 16 * scale;
+            const placed = async height => {
+                settings.set_int('toast-y', height);
+                await wait(500);
+                return popups().find(t => isExample(t) && !t.dismissing) ?? null;
+            };
+            let at = await placed(0);
+            result.push(`height-top ${!!at && Math.abs(at.y - (area.y + margin)) <= 1}`);
+            at = await placed(50);
+            result.push(`height-middle ${!!at && Math.abs(at.y + at.height / 2 - (area.y + area.height / 2)) <= 2}`);
+            await shot('popups-height-middle');
+            at = await placed(100);
+            result.push(`height-bottom ${!!at && Math.abs(at.y + at.height - (area.y + area.height - margin)) <= 1}`);
+            settings.set_int('toast-x', 0);
+            await wait(500);
+            at = popups().find(t => isExample(t) && !t.dismissing);
+            result.push(`side-left ${!!at && Math.abs(at.x - (area.x + margin)) <= 1}`);
+            settings.set_int('toast-x', 50);
+            await wait(500);
+            at = popups().find(t => isExample(t) && !t.dismissing);
+            result.push(`across-middle ${!!at && Math.abs(at.x + at.width / 2 - (area.x + area.width / 2)) <= 2}`);
+            settings.reset('toast-x');
+            // With nothing on screen, moving the slider brings the example.
+            // (Focus mode turning on clears it away; off and on in the same
+            // moment can reach the shell as no change at all.)
+            settings.set_boolean('focus-mode', false);
+            await wait(300);
+            settings.set_boolean('focus-mode', true);
+            await wait(800);
+            const cleared = !popups().some(t => isExample(t) && !t.dismissing);
+            at = await placed(30);
+            result.push(`height-preview ${cleared && !!at}`);
+            settings.set_int('toast-y', 100);
             // Focus mode turning on clears the example away.
             settings.set_boolean('focus-mode', false);
             settings.set_boolean('focus-mode', true);
@@ -842,6 +880,8 @@ export default class ShotsHelper extends Extension {
             settings.reset('toast-duration');
             settings.reset('toast-muted-apps');
             settings.reset('focus-mode');
+            settings.reset('toast-x');
+            settings.set_int('toast-y', 100);
             call('Quit', 'org.mpris.MediaPlayer2');
             GLib.file_set_contents(`${OUT}/popup-styles`, result.join('\n'));
         }

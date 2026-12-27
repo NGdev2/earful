@@ -40,14 +40,7 @@ function browsersSummary(enabled, connected, total) {
 // The shell (re)registers the helper when the switch changes; let it finish first.
 const BRIDGE_REFRESH_DELAY_MS = 800;
 
-const POSITIONS = [
-    ['top-left', () => _('Top left')],
-    ['top-center', () => _('Top center')],
-    ['top-right', () => _('Top right')],
-    ['bottom-left', () => _('Bottom left')],
-    ['bottom-center', () => _('Bottom center')],
-    ['bottom-right', () => _('Bottom right')],
-];
+
 
 const MENU_STYLES = [
     ['cards', () => _('Cards')],
@@ -157,6 +150,24 @@ function spinRow(settings, key, title, lower, upper) {
 }
 
 /** A drop-down for a string key with fixed choices, as [id, label] pairs. */
+/** A slider between two named ends for an int key from 0 to 100. */
+function sliderRow(settings, key, title, [start, end], subtitle = '') {
+    const row = new Adw.ActionRow({title, subtitle});
+    const scale = new Gtk.Scale({
+        adjustment: new Gtk.Adjustment({lower: 0, upper: 100, step_increment: 1, page_increment: 10}),
+        draw_value: false,
+        hexpand: true,
+        width_request: 220,
+        valign: Gtk.Align.CENTER,
+    });
+    scale.add_mark(0, Gtk.PositionType.BOTTOM, start);
+    scale.add_mark(50, Gtk.PositionType.BOTTOM, null);
+    scale.add_mark(100, Gtk.PositionType.BOTTOM, end);
+    settings.bind(key, scale.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+    row.add_suffix(scale);
+    return row;
+}
+
 function choiceRow(window, settings, key, title, choices, subtitle = '') {
     const row = new Adw.ComboRow({
         title,
@@ -389,7 +400,9 @@ export default class EarfulPreferences extends ExtensionPreferences {
         popups.header_suffix = example;
         popups.add(switchRow(settings, 'toasts-enabled', _('Show popups')));
         const popupRows = [
-            choiceRow(window, settings, 'toast-position', _('Position'), POSITIONS),
+            sliderRow(settings, 'toast-x', _('Across'), [_('Left'), _('Right')],
+                _('Move it to see an example where popups will appear.')),
+            sliderRow(settings, 'toast-y', _('Height'), [_('Top'), _('Bottom')]),
             spinRow(settings, 'toast-duration', _('Seconds on screen'), 2, 30),
             spinRow(settings, 'toast-max-visible', _('Maximum at once'), 1, 6),
         ];

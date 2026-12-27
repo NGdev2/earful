@@ -470,7 +470,9 @@ export class ToastManager {
             (m, player) => this._watchPlayer(player), this);
 
         settings.connectObject(
-            'changed::toast-position', () => this._relayout(false),
+            // Moving them in Settings shows the example where they go now.
+            'changed::toast-x', () => this._previewPlace(),
+            'changed::toast-y', () => this._previewPlace(),
             // Popups are built for one style; the next track brings the new
             // one, and an example on screen comes back in it right away.
             'changed::popup-style', () => {
@@ -572,6 +574,18 @@ export class ToastManager {
         this._relayout(true);
     }
 
+    /** The example popup, shown or kept on screen, at the new place. */
+    _previewPlace() {
+        const shown = this._shown(this._example);
+        if (!shown) {
+            this._add(this._example);
+            return;
+        }
+        if (!shown.hover)
+            this._startTimer(shown);
+        this._relayout(false);
+    }
+
     _add(player) {
         this._monitor = this._targetMonitor();
 
@@ -603,8 +617,16 @@ export class ToastManager {
 
         this._relayout(true);
 
-        const fromRight = this._settings.get_string('toast-position').endsWith('right');
-        toast.translation_x = (fromRight ? 40 : -40) * scaleFactor();
+        // It comes in from the nearer side, or from above or below (toward
+        // where the stack grows) when it sits in the middle third.
+        const across = this._settings.get_int('toast-x');
+        const distance = 40 * scaleFactor();
+        if (across > 66)
+            toast.translation_x = distance;
+        else if (across < 34)
+            toast.translation_x = -distance;
+        else
+            toast.translation_y = (this._settings.get_int('toast-y') > 50 ? 1 : -1) * distance;
         // It slides in once its cover is there (or after a moment), so it
         // doesn't come in plain and change colors on the way.
         let waitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, COVER_WAIT_MS, () => {
@@ -632,6 +654,7 @@ export class ToastManager {
         toast.ease({
             opacity: 255,
             translation_x: 0,
+            translation_y: 0,
             duration: SLIDE_IN_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
@@ -709,27 +732,30 @@ export class ToastManager {
         const scale = scaleFactor();
         const margin = MARGIN * scale;
         const spacing = SPACING * scale;
-        const [vertical, horizontal] =
-            this._settings.get_string('toast-position').split('-');
+        const across = this._settings.get_int('toast-x') / 100;
+        const down = this._settings.get_int('toast-y') / 100;
+        // From the left edge (0) to the right one (1): 0.5 centers it. A
+        // popup that grows (the island) grows away from the nearer side.
+        const place = (start, length, size) =>
+            start + margin + Math.round(Math.max(0, length - 2 * margin - size) * across);
 
-        // Oldest popup sits closest to the screen edge, newer ones line up
-        // behind it, and move up when the ones before them fade out. A
-        // popup that grows (the island) grows away from the screen edge.
-        let offset = margin;
+        // The oldest popup sits at the chosen height: at the top edge for 0,
+        // the bottom edge for 1. Newer ones line up behind it, toward the
+        // middle of the screen, and move up when the ones before them fade
+        // out.
+        const downward = down <= 0.5;
+        let edge = null;
         for (const toast of this._toasts) {
             const width = toast.layoutWidth;
-            let x;
-            if (horizontal === 'left')
-                x = workArea.x + margin;
-            else if (horizontal === 'right')
-                x = workArea.x + workArea.width - width - margin;
-            else
-                x = workArea.x + Math.round((workArea.width - width) / 2);
-            const [, height] = toast.get_preferred_height(width);
-            const y = vertical === 'top'
-                ? workArea.y + offset
-                : workArea.y + workArea.height - offset - height;
-            offset += height + spacing;
+            const x = place(workArea.x, workArea.width, width);
+            const [, toastHeight] = toast.get_preferred_height(width);
+            if (edge === null) {
+                const room = workArea.height - 2 * margin - toastHeight;
+                const top = workArea.y + margin + Math.round(Math.max(0, room) * down);
+                edge = downward ? top : top + toastHeight;
+            }
+            const y = downward ? edge : edge - toastHeight;
+            edge = downward ? edge + toastHeight + spacing : edge - toastHeight - spacing;
 
             // A popup fading out keeps its place until it is gone.
             if (toast.dismissing)

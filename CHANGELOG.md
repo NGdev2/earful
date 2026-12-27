@@ -13,6 +13,7 @@ New
 - Copy a title or artist with a click; long titles slide on hover.
 - Popup styles: controls on hover (new default), classic, Next with a countdown line, mini pill, island and big cover.
 - A close button on popups (thanks @KevenGoncalves, #4).
+- Popups go anywhere on the screen: two sliders in Settings, across and down. Moving them shows an example where popups will appear. New popups stack toward the middle of the screen, and in the middle they slide in from above or below.
 - Settings in three pages (Menu, Popups, Behaviour). Popups have their own design, and options are greyed out where they don't apply.
 - Settings show which browsers the add-on has connected from, and "Get the add-on" opens the store in that browser.
 - Browser tabs work in Brave Origin (thanks u/Serenase).

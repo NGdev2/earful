@@ -88,7 +88,7 @@ To remove Earful: `curl -fsSL https://raw.githubusercontent.com/NGdev2/earful/ma
   <img src="docs/media/popups.png" alt="Popups in the vinyl, cassette, note road and retro equalizer designs" width="760">
 </p>
 
-**Popups your way.** Six styles: controls on hover, classic, a Next button with a timer line, a mini pill, an island that grows when you point at it, and a big cover. *Show example* in Settings tries them right away.
+**Popups your way.** Six styles: controls on hover, classic, a Next button with a timer line, a mini pill, an island that grows when you point at it, and a big cover. Put them anywhere on the screen with two sliders, and an example shows where they will appear as you move them.
 
 <p align="center">
   <img src="docs/media/popup-styles.png" alt="Popup styles: controls on hover, Next button and timer line, mini pill, island, big cover" width="680">
@@ -98,7 +98,7 @@ To remove Earful: `curl -fsSL https://raw.githubusercontent.com/NGdev2/earful/ma
 
 **Focus mode.** Deep in code? One shortcut (<kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>) silences every popup. No popups over fullscreen games or while Do Not Disturb is on.
 
-**You decide.** Cards, list or compact menu; popup position, duration, how many at once, and which players are allowed to show them. Settings come in three pages: Menu, Popups and Behaviour.
+**You decide.** Cards, list or compact menu; popup place, duration, how many at once, and which players are allowed to show them. Settings come in three pages: Menu, Popups and Behaviour.
 
 **[See every look →](docs/looks.md)**
 
@@ -125,7 +125,6 @@ To remove Earful: `curl -fsSL https://raw.githubusercontent.com/NGdev2/earful/ma
 ## Coming next
 
 - One-click install from extensions.gnome.org (GNOME's official extension website): in review
-- Popups anywhere: drag a popup to any spot on the screen ([#5](https://github.com/NGdev2/earful/issues/5))
 
 More ideas, nothing promised: [docs/ideas.md](docs/ideas.md).
 

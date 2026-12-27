@@ -893,7 +893,8 @@ export default class DemoDirector extends Extension {
     async _popups() {
         const settings = this._settings;
         settings.set_boolean('toasts-enabled', true);
-        settings.set_string('toast-position', 'top-right');
+        settings.reset('toast-x');
+        settings.reset('toast-y');
         for (const design of ['vinyl', 'cassette', 'road', 'leds']) {
             settings.set_string('popup-design', design);
             await next(SPOTIFY);
@@ -919,7 +920,8 @@ export default class DemoDirector extends Extension {
         const popupsOnScreen = () => Main.layoutManager.uiGroup.get_children()
             .some(a => a.has_style_class_name?.('earful-toast'));
         settings.set_boolean('toasts-enabled', true);
-        settings.set_string('toast-position', 'top-right');
+        settings.reset('toast-x');
+        settings.reset('toast-y');
         settings.set_int('toast-duration', 3);
         // Room for the biggest; the clip is cut to what was used.
         const area = [STAGE_WIDTH - 600, 0, 600, 260];
@@ -1111,7 +1113,8 @@ export default class DemoDirector extends Extension {
 
         // Popups, at rest and (the ones that change) pointed at.
         settings.set_boolean('toasts-enabled', true);
-        settings.set_string('toast-position', 'top-right');
+        settings.reset('toast-x');
+        settings.reset('toast-y');
         const popupsOnScreen = () => Main.layoutManager.uiGroup.get_children()
             .some(a => a.has_style_class_name?.('earful-toast'));
         for (const [style] of POPUP_STYLES.values) {

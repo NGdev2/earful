@@ -17,15 +17,26 @@ import {ToastManager} from './lib/toasts.js';
 
 // 0.3.0 gave popups a design of their own: start it from the shared one,
 // so an update changes nothing on screen.
+// It also put popups anywhere: the old corner becomes a place across and
+// down the screen.
 function migrateSettings(settings) {
-    if (settings.get_int('settings-version') >= 1)
+    const version = settings.get_int('settings-version');
+    if (version >= 2)
         return;
-    for (const key of ['design', 'design-color', 'design-opacity']) {
-        const value = settings.get_user_value(key);
-        if (value)
-            settings.set_value(`popup-${key}`, value);
+    if (version < 1) {
+        for (const key of ['design', 'design-color', 'design-opacity']) {
+            const value = settings.get_user_value(key);
+            if (value)
+                settings.set_value(`popup-${key}`, value);
+        }
     }
-    settings.set_int('settings-version', 1);
+    if (settings.get_user_value('toast-position')) {
+        const [vertical, side] = settings.get_string('toast-position').split('-');
+        settings.set_int('toast-x', {left: 0, center: 50, right: 100}[side] ?? 100);
+        settings.set_int('toast-y', vertical === 'bottom' ? 100 : 0);
+        settings.reset('toast-position');
+    }
+    settings.set_int('settings-version', 2);
 }
 
 export default class EarfulExtension extends Extension {

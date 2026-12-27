@@ -82,7 +82,7 @@ sleep 2
 
 # Browser tabs: Earful registers its helper with the (fake) browsers.
 check() { if eval "$1"; then echo "ok - $2"; else echo "FAIL - $2"; fi >> "$WORK/checks.log"; }
-check '[ "$($G get $K popup-design)" = "'"'"'vinyl'"'"'" ] && [ "$($G get $K popup-design-color)" = "'"'"'amber'"'"'" ] && [ "$($G get $K settings-version)" = 1 ]' "popups keep the design chosen before the update"
+check '[ "$($G get $K popup-design)" = "'"'"'vinyl'"'"'" ] && [ "$($G get $K popup-design-color)" = "'"'"'amber'"'"'" ] && [ "$($G get $K settings-version)" = 2 ]' "popups keep the design chosen before the update"
 $G reset $K design; $G reset $K design-color; $G reset $K popup-design; $G reset $K popup-design-color
 M=io.github.ngdev2.earful.json
 CHROME="$XDG_CONFIG_HOME/google-chrome/NativeMessagingHosts/$M"
@@ -115,7 +115,7 @@ if [ -n "$SHOTS" ]; then
     for _ in $(seq 310); do [ -e "$SHOTS/done" ] && break; sleep 1; done
     rm -f "$SHOTS/done"
 fi
-for kv in "toast-position bottom-left" "show-panel-label true" \
+for kv in "toast-x 0" "toast-y 100" "show-panel-label true" \
           "show-audio-only-apps true" "pause-others true" \
           "media-keys-target last-active" "media-keys-target pinned" \
           "media-keys-pinned spotify" "focus-mode true" "focus-mode false"; do
@@ -154,6 +154,9 @@ if [ -n "$SHOTS" ]; then
     check 'grep -qx "example-shows true" "$S" && grep -qx "example-cover true" "$S"' "Settings' example popup shows, with its cover, even in focus mode"
     check 'grep -qx "example-next true" "$S"' "asking again shows the next example track"
     check 'grep -qx "example-restyle true" "$S"' "a new style brings the example back in that style"
+    check 'grep -qx "height-top true" "$S" && grep -qx "height-middle true" "$S" && grep -qx "height-bottom true" "$S"' "the sliders put popups at the top, middle and bottom"
+    check 'grep -qx "side-left true" "$S" && grep -qx "across-middle true" "$S"' "and anywhere from left to right"
+    check 'grep -qx "height-preview true" "$S"' "moving the slider shows the example popup"
     check '! grep -q "^error" "$S"' "popup style test ran without errors"
     P="$SHOTS/progress"
     check 'grep -qx "shown true" "$P" && grep -qx "length 4:00" "$P"' "progress bar shows for a player with a length"
@@ -194,7 +197,11 @@ if [ -n "$SHOTS" ]; then
 fi
 gnome-extensions disable "$UUID"; sleep 2
 echo "after disable: $(gnome-extensions info "$UUID" | grep -o 'State: .*')"
+# An update from 0.2: the old corner becomes a side and a height.
+$G reset $K toast-x; $G reset $K toast-y
+$G set $K settings-version 1; $G set $K toast-position "'bottom-left'"
 gnome-extensions enable "$UUID"; sleep 2
+check '[ "$($G get $K toast-x)" = 0 ] && [ "$($G get $K toast-y)" = 100 ] && [ "$($G get $K settings-version)" = 2 ]' "an update turns the old popup corner into a place on screen"
 kill $P2; sleep "$STEP"
 echo "after enable:  $(gnome-extensions info "$UUID" | grep -o 'State: .*')"
 $G reset-recursively $K

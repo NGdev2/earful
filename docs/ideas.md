@@ -2,10 +2,6 @@
 
 Things that may come to Earful. Nothing here is promised. If one of them matters to you, or you have another idea, say so in an [issue](https://github.com/NGdev2/earful/issues).
 
-## Next
-
-- **Popups anywhere.** Drag a popup to any spot on the screen, with snapping to the edges and the center, instead of the six fixed positions ([#5](https://github.com/NGdev2/earful/issues/5)).
-
 ## Being tried
 
 - **Real sound levels.** A meter that moves with what a player actually sounds like, not just its volume setting. This would bring back the *studio fader* volume style, which is hidden until its meter means something.
