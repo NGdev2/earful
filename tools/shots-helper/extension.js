@@ -237,6 +237,32 @@ export default class ShotsHelper extends Extension {
         await this._cardLayouts(earful);
         await this._listLayouts(earful);
         await this._copyLabels(earful);
+        await this._otherApps(earful);
+    }
+
+    /** Apps playing sound that aren't players get a mute button and a volume bar. */
+    async _otherApps(earful) {
+        const result = [];
+        const settings = earful._settings;
+        const audio = earful._audio;
+        const others = audio._others;
+        try {
+            settings.set_boolean('show-audio-only-apps', true);
+            audio._others = [{key: 'earful-test-game', name: 'Test Game', detail: '',
+                gicon: null, app: null, streams: []}];
+            earful._syncOthers();
+            await wait(300);
+            const row = earful._otherItems.get('earful-test-game');
+            result.push(`slider ${!!row && row._volume._slider.get_parent() === row._volume}`);
+        } catch (e) {
+            logError(e, 'earful-shots');
+            result.push(`error ${e.message}`);
+        } finally {
+            audio._others = others;
+            settings.reset('show-audio-only-apps');
+            earful._syncOthers();
+            GLib.file_set_contents(`${OUT}/other-apps`, result.join('\n'));
+        }
     }
 
     /** Copy on hover and sliding titles: cards copy, the list doesn't by default. */
@@ -525,10 +551,8 @@ export default class ShotsHelper extends Extension {
             result.push(`clockruns ${!!earful._clockId}`);
 
             const elapsed = bar?.elapsedLabel?.text;
-            const position = item?.player?.position ?? 0;
             await wait(2200);
-            result.push(`advances ${!!bar && (bar.elapsedLabel.text !== elapsed ||
-                item.player.position > position)}`);
+            result.push(`advances ${!!bar && bar.elapsedLabel.text !== elapsed}`);
 
             // The wheel scrolls the menu; it must never seek (each step would).
             result.push(`wheel ${bar?.slider.vfunc_scroll_event(null) === Clutter.EVENT_PROPAGATE}`);

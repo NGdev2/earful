@@ -533,6 +533,17 @@ export default class EarfulPreferences extends ExtensionPreferences {
             if (refreshId)
                 GLib.source_remove(refreshId);
         });
+        // Back from adding the add-on in a browser: show it as connected.
+        let seenNames = Object.keys(BridgeSetup.readSeen()).sort().join('\n');
+        window.connect('notify::is-active', () => {
+            if (!window.is_active)
+                return;
+            const names = Object.keys(BridgeSetup.readSeen()).sort().join('\n');
+            if (names !== seenNames) {
+                seenNames = names;
+                refresh();
+            }
+        });
 
         // Playback
         const playback = new Adw.PreferencesGroup({title: _('Playback')});
@@ -572,6 +583,7 @@ export default class EarfulPreferences extends ExtensionPreferences {
         if (turn !== this._browserTurn)
             return;
 
+        const wasExpanded = this._browserRows.some(row => row.expanded);
         for (const row of this._browserRows)
             group.remove(row);
         this._browserRows = [];
@@ -594,6 +606,7 @@ export default class EarfulPreferences extends ExtensionPreferences {
         const browsers = new Adw.ExpanderRow({
             title: _('Browsers'),
             subtitle: browsersSummary(enabled, connected, byName.size),
+            expanded: wasExpanded,
         });
         add(browsers);
 

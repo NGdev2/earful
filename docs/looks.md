@@ -38,7 +38,7 @@ Settings → Menu → *Menu style: List*, then *List layout*. Smaller rows.
 
 <table>
 <tr><td align="center"><img src="media/looks/list-cover-volume.png" alt="A list row with the volume on the cover" width="440"><br>Volume on the cover, progress along the edge</td></tr>
-<tr><td align="center"><img src="media/looks/list-one-line.png" alt="A list row with one line for progress and volume" width="440"><br>One line, two jobs: progress, or the volume after a click on the speaker</td></tr>
+<tr><td align="center"><img src="media/looks/list-one-line.png" alt="A list row with one line for progress and volume" width="440"><br>One line, two jobs: progress, or the volume while pointing at the speaker</td></tr>
 <tr><td align="center"><img src="media/looks/list-two-bars.png" alt="A list row with two bars" width="440"><br>Two bars: time and volume side by side</td></tr>
 </table>
 

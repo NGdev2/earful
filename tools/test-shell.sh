@@ -58,7 +58,8 @@ if [ -n "$SHOTS" ]; then
     mkdir -p "$SHOTS"
     rm -f "$SHOTS/done" "$SHOTS/settings-come-back" "$SHOTS/popup-close" \
           "$SHOTS/popup-styles" "$SHOTS/popup-styles-calls.log" \
-          "$SHOTS/progress" "$SHOTS/progress-calls.log" "$SHOTS/card-layouts" "$SHOTS/list-layouts" "$SHOTS/copy-labels"
+          "$SHOTS/progress" "$SHOTS/progress-calls.log" "$SHOTS/card-layouts" "$SHOTS/list-layouts" "$SHOTS/copy-labels" \
+          "$SHOTS/other-apps"
     cp -r "$ROOT/tools/shots-helper" "$WORK/data/gnome-shell/extensions/earful-shots@test"
     EXTENSIONS="['$UUID', 'earful-shots@test']"
 fi
@@ -170,7 +171,7 @@ if [ -n "$SHOTS" ]; then
     check 'grep -qx "compact true" "$P"' "compact rows have no progress"
     check 'grep -qx "longname true" "$P"' "a very long site name is cut, not widening the menu"
     check 'grep -qx "refused true" "$P"' "a player that ignores seeking gets a fixed bar"
-    check 'grep -qx "slow true" "$P"' "a slow seek unlocks the bar when it lands"
+    check 'grep -qx "slowlocked true" "$P" && grep -qx "slow true" "$P"' "a slow seek locks the bar, then unlocks it when it lands"
     check 'grep -qx "announced true" "$P"' "an announced position is used"
     check 'grep -qx "reread true" "$P"' "a silent jump is found within 5 seconds"
     check '! grep -q "^error" "$P"' "progress test ran without errors"
@@ -194,6 +195,7 @@ if [ -n "$SHOTS" ]; then
     check 'grep -qx "listoff true" "$Y"' "list rows don't copy by default"
     check 'grep -qx "compactplain true" "$Y"' "compact rows keep plain labels"
     check '! grep -q "^error" "$Y"' "copy test ran without errors"
+    check 'grep -qx "slider true" "$SHOTS/other-apps"' "other apps playing sound have a volume bar"
 fi
 gnome-extensions disable "$UUID"; sleep 2
 echo "after disable: $(gnome-extensions info "$UUID" | grep -o 'State: .*')"
@@ -202,6 +204,12 @@ $G reset $K toast-x; $G reset $K toast-y
 $G set $K settings-version 1; $G set $K toast-position "'bottom-left'"
 gnome-extensions enable "$UUID"; sleep 2
 check '[ "$($G get $K toast-x)" = 0 ] && [ "$($G get $K toast-y)" = 100 ] && [ "$($G get $K settings-version)" = 2 ]' "an update turns the old popup corner into a place on screen"
+# Sliders moved in Settings before the shell ran the new version stay.
+gnome-extensions disable "$UUID"; sleep 1
+$G set $K toast-x 30; $G reset $K toast-y
+$G set $K settings-version 1; $G set $K toast-position "'bottom-right'"
+gnome-extensions enable "$UUID"; sleep 2
+check '[ "$($G get $K toast-x)" = 30 ] && [ "$($G get $K toast-y)" = 0 ] && [ "$($G get $K toast-position)" = "'"'top-right'"'" ]' "a place set in Settings before the update stays"
 kill $P2; sleep "$STEP"
 echo "after enable:  $(gnome-extensions info "$UUID" | grep -o 'State: .*')"
 $G reset-recursively $K
@@ -213,7 +221,8 @@ env -u DISPLAY "$MARKER" EXT="$EXT" UUID="$UUID" EXTENSIONS="$EXTENSIONS" \
     SHOTS="$SHOTS" EARFUL_SHOTS="$SHOTS" ROOT="$ROOT" WORK="$WORK" STEP="$STEP" \
     PATH="$WORK/bin:$PATH" HOME="$WORK/home" WAYLAND_DISPLAY="$WL" GDK_BACKEND=wayland \
     XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config" XDG_CACHE_HOME="$WORK/cache" \
-    timeout 430 dbus-run-session -- bash "$WORK/scenario.sh" 2>"$WORK/bus.log"
+    timeout 430 dbus-run-session -- bash "$WORK/scenario.sh" 2>"$WORK/bus.log" || status=$?
+[ "${status:-0}" -eq 0 ] || echo "FAIL: the scenario stopped with status $status" >> "$WORK/checks.log"
 
 [ -n "$SHOTS" ] && cp "$WORK/shell.log" "$WORK/bus.log" "$SHOTS/"
 [ -n "${KEEP_LOGS:-}" ] && mkdir -p "$KEEP_LOGS" && cp "$WORK/shell.log" "$WORK/bus.log" "$KEEP_LOGS/"

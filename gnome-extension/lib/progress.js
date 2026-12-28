@@ -10,19 +10,50 @@ import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-// Keys held on a bar seek once, this long after the last press.
-export const KEY_SEEK_DELAY_MS = 400;
+// Arrow keys on a bar seek once, this long after the last key is let go.
+const KEY_SEEK_DELAY_MS = 400;
 
 /**
  * A slider for the track position. The mouse wheel is left to the menu: every
- * wheel step would be a seek, and players buffer on each one.
+ * wheel step would be a seek, and players buffer on each one. keyHeld tells
+ * whether an arrow key is still down.
  */
 export const SeekSlider = GObject.registerClass(
 class SeekSlider extends Slider.Slider {
+    _init(value) {
+        super._init(value);
+        this.keyHeld = false;
+        this.connect('key-release-event', () => {
+            this.keyHeld = false;
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this.connect('key-focus-out', () => (this.keyHeld = false));
+    }
+
     vfunc_scroll_event() {
         return Clutter.EVENT_PROPAGATE;
     }
+
+    vfunc_key_press_event(event) {
+        const handled = super.vfunc_key_press_event(event);
+        if (handled === Clutter.EVENT_STOP)
+            this.keyHeld = true;
+        return handled;
+    }
 });
+
+/**
+ * Waits until the arrow keys on the slider have rested for
+ * KEY_SEEK_DELAY_MS, then calls seek. Returns the timer's id.
+ */
+export function waitForKeys(slider, seek) {
+    return GLib.timeout_add(GLib.PRIORITY_DEFAULT, KEY_SEEK_DELAY_MS, () => {
+        if (slider.keyHeld)
+            return GLib.SOURCE_CONTINUE;
+        seek();
+        return GLib.SOURCE_REMOVE;
+    });
+}
 
 /** 75 -> "1:15", 3725 -> "1:02:05". */
 export function formatTime(seconds) {
@@ -68,15 +99,19 @@ class ProgressBar extends St.BoxLayout {
         this.slider.accessible_name = _('Position');
         this.slider.x_expand = true;
         this.slider.y_align = Clutter.ActorAlign.CENTER;
+        // A seek goes to the track the bar was moved on, or nowhere.
+        this._seekTrack = null;
         this.slider.connectObject(
             'notify::value', () => this._onSliderChanged(),
             'drag-begin', () => {
+                this._cancelKeySeek();
                 this._dragging = true;
+                this._seekTrack = this._player?.trackRef ?? null;
                 this._syncExpanded();
             },
             'drag-end', () => {
                 this._dragging = false;
-                this.seekTo(this.slider.value);
+                this._seekIfSameTrack();
                 this._syncExpanded();
             },
             this);
@@ -90,9 +125,7 @@ class ProgressBar extends St.BoxLayout {
         this._syncExpanded();
 
         this.connect('destroy', () => {
-            if (this._keySeekId)
-                GLib.source_remove(this._keySeekId);
-            this._keySeekId = 0;
+            this._cancelKeySeek();
             this._player?.disconnectObject(this);
             this._player = null;
         });
@@ -180,12 +213,26 @@ class ProgressBar extends St.BoxLayout {
         }
         // Arrow keys: one seek once they stop, not one per key repeat.
         this.elapsedLabel.text = formatTime(this.slider.value * this._player.length);
+        if (!this._keySeekId)
+            this._seekTrack = this._player.trackRef;
+        else
+            GLib.source_remove(this._keySeekId);
+        this._keySeekId = waitForKeys(this.slider, () => {
+            this._keySeekId = 0;
+            this._seekIfSameTrack();
+        });
+    }
+
+    _seekIfSameTrack() {
+        if (this._player?.trackRef === this._seekTrack)
+            this.seekTo(this.slider.value);
+        else
+            this.tick();
+    }
+
+    _cancelKeySeek() {
         if (this._keySeekId)
             GLib.source_remove(this._keySeekId);
-        this._keySeekId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, KEY_SEEK_DELAY_MS, () => {
-            this._keySeekId = 0;
-            this.seekTo(this.slider.value);
-            return GLib.SOURCE_REMOVE;
-        });
+        this._keySeekId = 0;
     }
 });

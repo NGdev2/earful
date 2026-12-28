@@ -207,5 +207,21 @@ function cleanup(root) {
     check(Setup.browserDesktopHint(null) === '', 'no CHROME_DESKTOP, no hint');
 }
 
+// Which browsers the add-on reached, for Settings: one record per browser.
+{
+    const state = GLib.dir_make_tmp('earful-seen-XXXXXX');
+    check(Object.keys(Setup.readSeen(state)).length === 0, 'no browser seen at first');
+    Setup.markSeen('Google Chrome', state);
+    Setup.markSeen('Firefox', state);
+    Setup.markSeen('../Odd/Name', state);
+    const seen = Setup.readSeen(state);
+    check(['Google Chrome', 'Firefox', '../Odd/Name'].every(name => name in seen),
+        'each browser keeps its own record', JSON.stringify(seen));
+    check(Math.abs(seen.Firefox - Date.now() / 1000) < 5, 'a record holds the time it was seen');
+    check(!exists(join(state, 'earful', 'Odd')) && !exists(join(state, 'Odd')),
+        'a browser name never makes a path of its own');
+    cleanup(state);
+}
+
 print(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 exit(failures ? 1 : 0);

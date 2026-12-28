@@ -142,6 +142,11 @@ class CopyLabel extends St.Button {
         const step = () => {
             this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOLD_MS, () => {
                 this._timer = 0;
+                // Animations turned off meanwhile: the text stays put.
+                if (!St.Settings.get().enable_animations) {
+                    this._stopScroll();
+                    return GLib.SOURCE_REMOVE;
+                }
                 this.textLabel.ease({
                     translation_x: -distance,
                     duration: slide,

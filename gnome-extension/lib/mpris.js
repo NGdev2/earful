@@ -338,6 +338,8 @@ export class Player extends Signals.EventEmitter {
         if (newTrack) {
             this._positionBase = 0;
             this._positionTime = GLib.get_monotonic_time();
+            // A seek ignored on the last track (an ad) says nothing about this one.
+            this._seekRefusedOn = null;
         }
         if (this._initialized && (newTrack || status !== oldStatus || rate !== oldRate))
             this.refreshPosition();
@@ -388,10 +390,11 @@ export class Player extends Signals.EventEmitter {
      */
     get canSeek() {
         return this._canSeek && this.length > 0 &&
-            this._seekRefusedOn !== this._trackRef;
+            this._seekRefusedOn !== this.trackRef;
     }
 
-    get _trackRef() {
+    /** The same for one track, different for the next (even with the same text). */
+    get trackRef() {
         return `${this.trackKey}\u0001${this.trackId}`;
     }
 
@@ -409,7 +412,7 @@ export class Player extends Signals.EventEmitter {
      * just have been slow (a video buffering), so the bar is unlocked again.
      */
     _jumped(seconds) {
-        if (this._seekRefusedOn && this._seekRefusedOn === this._trackRef) {
+        if (this._seekRefusedOn && this._seekRefusedOn === this.trackRef) {
             this._seekRefusedOn = null;
             this.emit('changed');
         }
@@ -425,11 +428,15 @@ export class Player extends Signals.EventEmitter {
     /** Reads Position from the player (it is not announced when it moves). */
     async refreshPosition() {
         if (!this._playerProxy)
-            return;
+            return null;
+        const ref = this.trackRef;
         try {
             const reply = await this._playerProxy.call('org.freedesktop.DBus.Properties.Get',
                 new GLib.Variant('(ss)', [PLAYER_IFACE, 'Position']),
                 Gio.DBusCallFlags.NONE, -1, this._cancellable);
+            // A reply about the track before belongs to no bar now.
+            if (ref !== this.trackRef)
+                return null;
             const [position] = reply.recursiveUnpack();
             if (typeof position === 'number' && Number.isFinite(position)) {
                 // A jump nobody announced (no Seeked) counts as one too.
@@ -474,12 +481,12 @@ export class Player extends Signals.EventEmitter {
     _checkSeek(before, target) {
         if (this._seekCheckId)
             GLib.source_remove(this._seekCheckId);
-        const ref = this._trackRef;
+        const ref = this.trackRef;
         const start = GLib.get_monotonic_time();
         this._seekCheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
             this._seekCheckId = 0;
             this.refreshPosition().then(position => {
-                if (position === null || ref !== this._trackRef)
+                if (position === null || ref !== this.trackRef)
                     return;
                 const elapsed = this.status === 'Playing'
                     ? (GLib.get_monotonic_time() - start) / 1e6 * this.rate : 0;

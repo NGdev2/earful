@@ -254,8 +254,11 @@ const player = {
             return;
         if (seekMode === 'slow') {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3500, () => {
-                setPositionValue(value);
-                seeked();
+                // The track may have changed while it "buffered".
+                if (id === trackId()) {
+                    setPositionValue(value);
+                    seeked();
+                }
                 return GLib.SOURCE_REMOVE;
             });
             return;

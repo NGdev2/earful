@@ -34,10 +34,6 @@ export function controlButton(iconName, accessibleName, onClick) {
 }
 
 /**
- * Previous, play/pause and next for one player. sync() follows the player:
- * the play/pause icon, and dimmed skip buttons the player can't use.
- */
-/**
  * A label that asks for the room its text takes in bold, also while it
  * isn't bold: a title that is bold only while its player plays doesn't
  * change the menu's width on pause.
@@ -58,10 +54,17 @@ class SteadyLabel extends St.Label {
         font.set_weight(Pango.Weight.BOLD);
         layout.set_font_description(font);
         const [wide] = layout.get_pixel_size();
-        return [min, natural + Math.max(0, wide - plain)];
+        // A title cut at the theme's max-width is as wide either way.
+        const max = this.get_theme_node().get_max_width();
+        const steady = natural + Math.max(0, wide - plain);
+        return [min, max >= 0 ? Math.min(steady, max) : steady];
     }
 });
 
+/**
+ * Previous, play/pause and next for one player. sync() follows the player:
+ * the play/pause icon, and dimmed skip buttons the player can't use.
+ */
 export const PlayerControls = GObject.registerClass(
 class PlayerControls extends St.BoxLayout {
     /**

@@ -19,6 +19,8 @@ import {ToastManager} from './lib/toasts.js';
 // so an update changes nothing on screen.
 // It also put popups anywhere: the old corner becomes a place across and
 // down the screen.
+// Settings can be opened before the shell runs the new version: what was
+// already set there stays.
 function migrateSettings(settings) {
     const version = settings.get_int('settings-version');
     if (version >= 2)
@@ -26,16 +28,17 @@ function migrateSettings(settings) {
     if (version < 1) {
         for (const key of ['design', 'design-color', 'design-opacity']) {
             const value = settings.get_user_value(key);
-            if (value)
+            if (value && !settings.get_user_value(`popup-${key}`))
                 settings.set_value(`popup-${key}`, value);
         }
     }
-    if (settings.get_user_value('toast-position')) {
+    const placed = settings.get_user_value('toast-x') || settings.get_user_value('toast-y');
+    if (settings.get_user_value('toast-position') && !placed) {
         const [vertical, side] = settings.get_string('toast-position').split('-');
         settings.set_int('toast-x', {left: 0, center: 50, right: 100}[side] ?? 100);
         settings.set_int('toast-y', vertical === 'bottom' ? 100 : 0);
-        settings.reset('toast-position');
     }
+    settings.reset('toast-position');
     settings.set_int('settings-version', 2);
 }
 

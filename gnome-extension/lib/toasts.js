@@ -64,7 +64,6 @@ const Toast = GObject.registerClass({
         this._style = style;
         this._settings = settings;
         this._timeoutId = 0;
-        this._onTimeout = null;
         this._lineTimeline = null;
         this._trackKey = null;
         this.connect('destroy', () => this.stopTimer());
@@ -316,7 +315,6 @@ const Toast = GObject.registerClass({
     /** Calls onTimeout after ms, replacing a running timer. */
     startTimer(ms, onTimeout) {
         this.stopTimer();
-        this._onTimeout = onTimeout;
         this._timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
             this._timeoutId = 0;
             onTimeout();
@@ -424,13 +422,14 @@ const Toast = GObject.registerClass({
             : p.title;
         this._artist.text = artist;
         this._syncArtist();
-        if (this._line) {
-            // A new track gets the full time again, shown by a full line.
-            this._stopLine();
-            this._line.scale_x = 1;
-            if (this._timeoutId)
-                this.startTimer(this._durationMs(), this._onTimeout);
-        }
+    }
+
+    /** A new track gets the full time again: the countdown line fills up. */
+    refillLine() {
+        if (!this._line)
+            return;
+        this._stopLine();
+        this._line.scale_x = 1;
     }
 
     _swap() {
@@ -543,6 +542,8 @@ export class ToastManager {
         const existing = this._shown(player);
         if (existing) {
             existing.showTrack();
+            if (show)
+                existing.refillLine();
             if (show && !existing.hover)
                 this._startTimer(existing);
             this._relayout(true);
@@ -569,6 +570,7 @@ export class ToastManager {
         }
         // The popup follows its player to the next track.
         this._example.next();
+        shown.refillLine();
         if (!shown.hover)
             this._startTimer(shown);
         this._relayout(true);
@@ -742,20 +744,25 @@ export class ToastManager {
         // The oldest popup sits at the chosen height: at the top edge for 0,
         // the bottom edge for 1. Newer ones line up behind it, toward the
         // middle of the screen, and move up when the ones before them fade
-        // out.
+        // out. A stack that would run off the screen moves back onto it.
         const downward = down <= 0.5;
-        let edge = null;
-        for (const toast of this._toasts) {
+        const sizes = this._toasts.map(toast => {
             const width = toast.layoutWidth;
+            const [, height] = toast.get_preferred_height(width);
+            return {toast, width, height};
+        });
+        const stack = sizes.reduce((sum, {height}) => sum + height + spacing, -spacing);
+        const top = workArea.y + margin;
+        const bottom = workArea.y + workArea.height - margin;
+        const first = sizes[0].height;
+        const firstTop = top + Math.round(Math.max(0, bottom - top - first) * down);
+        const stackTop = Math.max(top,
+            Math.min(downward ? firstTop : firstTop + first - stack, bottom - stack));
+        let edge = downward ? stackTop : stackTop + stack;
+        for (const {toast, width, height} of sizes) {
             const x = place(workArea.x, workArea.width, width);
-            const [, toastHeight] = toast.get_preferred_height(width);
-            if (edge === null) {
-                const room = workArea.height - 2 * margin - toastHeight;
-                const top = workArea.y + margin + Math.round(Math.max(0, room) * down);
-                edge = downward ? top : top + toastHeight;
-            }
-            const y = downward ? edge : edge - toastHeight;
-            edge = downward ? edge + toastHeight + spacing : edge - toastHeight - spacing;
+            const y = downward ? edge : edge - height;
+            edge = downward ? edge + height + spacing : edge - height - spacing;
 
             // A popup fading out keeps its place until it is gone.
             if (toast.dismissing)

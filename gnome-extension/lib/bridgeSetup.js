@@ -283,28 +283,38 @@ export function browserDesktopHint(value) {
     return BROWSER_ENTRY_WORDS.some(word => lower.includes(word)) ? entry : '';
 }
 
-function seenFile(stateDir) {
-    return GLib.build_filenamev([stateDir, 'earful', 'bridge-seen.json']);
+// One file per browser, so two browsers starting at once can't overwrite
+// each other's record.
+function seenDir(stateDir) {
+    return GLib.build_filenamev([stateDir, 'earful', 'bridge-seen']);
 }
 
 /** {name: unix seconds} of each browser the add-on was last seen in. */
 export function readSeen(stateDir = GLib.get_user_state_dir()) {
+    const seen = {};
+    const dirPath = seenDir(stateDir);
     try {
-        const [, contents] = GLib.file_get_contents(seenFile(stateDir));
-        const seen = JSON.parse(new TextDecoder().decode(contents));
-        return seen && typeof seen === 'object' ? seen : {};
+        const dir = GLib.Dir.open(dirPath, 0);
+        for (let file = dir.read_name(); file !== null; file = dir.read_name()) {
+            if (!file.endsWith('.seen'))
+                continue;
+            const [, contents] = GLib.file_get_contents(GLib.build_filenamev([dirPath, file]));
+            seen[decodeURIComponent(file.slice(0, -'.seen'.length))] =
+                Number(new TextDecoder().decode(contents)) || 0;
+        }
+        dir.close();
     } catch {
-        return {};
+        // Not seen in any browser yet.
     }
+    return seen;
 }
 
 /** Notes that the add-on just reached the helper from this browser. */
 export function markSeen(name, stateDir = GLib.get_user_state_dir()) {
-    const seen = readSeen(stateDir);
-    seen[name] = Math.floor(Date.now() / 1000);
-    const file = seenFile(stateDir);
-    GLib.mkdir_with_parents(GLib.path_get_dirname(file), 0o700);
-    GLib.file_set_contents(file, JSON.stringify(seen));
+    const dirPath = seenDir(stateDir);
+    GLib.mkdir_with_parents(dirPath, 0o700);
+    GLib.file_set_contents(GLib.build_filenamev([dirPath, `${encodeURIComponent(name)}.seen`]),
+        `${Math.floor(Date.now() / 1000)}`);
 }
 
 // Keeps the registrations in line with the browser-bridge setting while the

@@ -123,6 +123,8 @@ class VolumeSlider extends St.BoxLayout {
             };
             this.connect('notify::hover', sync);
             this._slider.connect('drag-end', sync);
+        } else {
+            this.add_child(this._slider);
         }
 
         source.connectObject('changed', () => this.sync(), this);

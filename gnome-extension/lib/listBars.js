@@ -9,7 +9,7 @@ import St from 'gi://St';
 
 import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
 
-import {KEY_SEEK_DELAY_MS, SeekSlider, formatTime} from './progress.js';
+import {SeekSlider, formatTime, waitForKeys} from './progress.js';
 import {volumeIcon} from './volume.js';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -46,9 +46,9 @@ function hasFocusWithin(actor) {
 }
 
 /**
- * A seek bar bound to a player. Dragging seeks when let go; keyboard and
- * scroll changes seek right away. onText gets "10:15 / 1:02:05", following
- * the handle while it is dragged.
+ * A seek bar bound to a player. Dragging seeks when let go, arrow keys once
+ * they rest. onText gets "10:15 / 1:02:05", following the handle while it
+ * moves.
  */
 class SeekBar {
     constructor({onDrag, onText}) {
@@ -59,21 +59,21 @@ class SeekBar {
 
         this.slider = new SeekSlider(0);
         this._keySeekId = 0;
-        this.slider.connect('destroy', () => {
-            if (this._keySeekId)
-                GLib.source_remove(this._keySeekId);
-            this._keySeekId = 0;
-        });
+        // A seek goes to the track the bar was moved on, or nowhere.
+        this._seekTrack = null;
+        this.slider.connect('destroy', () => this._cancelKeySeek());
         this.slider.accessible_name = _('Position');
         this.slider.y_align = Clutter.ActorAlign.CENTER;
         this.slider.connect('notify::value', () => this._onSliderChanged());
         this.slider.connect('drag-begin', () => {
+            this._cancelKeySeek();
             this.dragging = true;
+            this._seekTrack = this.player?.trackRef ?? null;
             onDrag();
         });
         this.slider.connect('drag-end', () => {
             this.dragging = false;
-            this._seek(this.slider.value);
+            this._seekIfSameTrack();
             onDrag();
         });
     }
@@ -117,13 +117,27 @@ class SeekBar {
         }
         // Arrow keys: one seek once they stop, not one per key repeat.
         this._onText(`${formatTime(this.slider.value * this.length)} / ${formatTime(this.length)}`);
+        if (!this._keySeekId)
+            this._seekTrack = this.player.trackRef;
+        else
+            GLib.source_remove(this._keySeekId);
+        this._keySeekId = waitForKeys(this.slider, () => {
+            this._keySeekId = 0;
+            this._seekIfSameTrack();
+        });
+    }
+
+    _seekIfSameTrack() {
+        if (this.player?.trackRef === this._seekTrack)
+            this._seek(this.slider.value);
+        else
+            this.sync();
+    }
+
+    _cancelKeySeek() {
         if (this._keySeekId)
             GLib.source_remove(this._keySeekId);
-        this._keySeekId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, KEY_SEEK_DELAY_MS, () => {
-            this._keySeekId = 0;
-            this._seek(this.slider.value);
-            return GLib.SOURCE_REMOVE;
-        });
+        this._keySeekId = 0;
     }
 }
 
