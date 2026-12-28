@@ -117,7 +117,7 @@ install() {
     fi
 
     gnome-extensions pack "$src/gnome-extension" --force --out-dir="$tmp" \
-        --extra-source=lib --extra-source=icons --extra-source=bridge
+        --extra-source=lib --extra-source=icons --extra-source=media --extra-source=bridge
     gnome-extensions install --force "$tmp/$UUID.shell-extension.zip"
 
     # Switch it on for the next login. (gnome-extensions enable only works
@@ -132,7 +132,7 @@ install() {
         gjs -m "$src/tools/bridge.js" register --host "$EXT_DIR/bridge/earful-host.js" || true
     fi
 
-    # The add-on for "Load unpacked", until it's in the Chrome Web Store.
+    # A copy of the add-on for developers who load it unpacked.
     rm -rf "$ADDON_DIR"
     mkdir -p "$ADDON_DIR"
     cp -r "$src/browser-extension/." "$ADDON_DIR/"
@@ -148,8 +148,7 @@ install() {
     fi
     say ""
     say "Optional, browser tabs as separate players: add the Earful Bridge add-on."
-    say "  Chrome, Brave, Edge: open chrome://extensions, turn on Developer mode,"
-    say "  click Load unpacked and choose $ADDON_DIR"
+    say "  Chrome, Brave, Edge: https://chromewebstore.google.com/detail/hlomkcgmmialafamfkkpiamgefhlidll"
     say "  Firefox: https://addons.mozilla.org/firefox/addon/earful-bridge/"
 }
 

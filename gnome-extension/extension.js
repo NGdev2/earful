@@ -15,12 +15,40 @@ import {EarfulIndicator} from './lib/panel.js';
 import {PauseOthers} from './lib/pauseOthers.js';
 import {ToastManager} from './lib/toasts.js';
 
+// 0.3.0 gave popups a design of their own: start it from the shared one,
+// so an update changes nothing on screen.
+// It also put popups anywhere: the old corner becomes a place across and
+// down the screen.
+// Settings can be opened before the shell runs the new version: what was
+// already set there stays.
+function migrateSettings(settings) {
+    const version = settings.get_int('settings-version');
+    if (version >= 2)
+        return;
+    if (version < 1) {
+        for (const key of ['design', 'design-color', 'design-opacity']) {
+            const value = settings.get_user_value(key);
+            if (value && !settings.get_user_value(`popup-${key}`))
+                settings.set_value(`popup-${key}`, value);
+        }
+    }
+    const placed = settings.get_user_value('toast-x') || settings.get_user_value('toast-y');
+    if (settings.get_user_value('toast-position') && !placed) {
+        const [vertical, side] = settings.get_string('toast-position').split('-');
+        settings.set_int('toast-x', {left: 0, center: 50, right: 100}[side] ?? 100);
+        settings.set_int('toast-y', vertical === 'bottom' ? 100 : 0);
+    }
+    settings.reset('toast-position');
+    settings.set_int('settings-version', 2);
+}
+
 export default class EarfulExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
+        migrateSettings(this._settings);
         this._manager = new PlayerManager();
         this._audio = new AudioManager(this._manager);
-        this._toasts = new ToastManager(this._settings, this._manager);
+        this._toasts = new ToastManager(this._settings, this._manager, this.dir);
         this._pauseOthers = new PauseOthers(this._settings, this._manager);
         this._mediaKeys = new MediaKeys(this._settings, this._manager);
 

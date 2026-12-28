@@ -17,7 +17,17 @@
         <choice value="bottom-right"/>
       </choices>
       <default>'top-right'</default>
-      <summary>Where popups appear</summary>
+      <summary>Where popups appeared before 0.3.0 (now toast-x and toast-y)</summary>
+    </key>
+    <key name="toast-x" type="i">
+      <range min="0" max="100"/>
+      <default>100</default>
+      <summary>Where popups appear across the screen, from the left (0) to the right (100)</summary>
+    </key>
+    <key name="toast-y" type="i">
+      <range min="0" max="100"/>
+      <default>0</default>
+      <summary>Where popups appear down the screen, from the top (0) to the bottom (100)</summary>
     </key>
     <key name="toast-duration" type="i">
       <range min="2" max="30"/>
@@ -70,6 +80,74 @@
       <default>'cards'</default>
       <summary>How players look in the top bar menu</summary>
     </key>
+    <key name="card-layout" type="s">
+      <choices>
+        <choice value="standing-volume"/>
+        <choice value="side-volume"/>
+        <choice value="slim"/>
+        <choice value="cover-volume"/>
+      </choices>
+      <default>'standing-volume'</default>
+      <summary>Where things sit on a card</summary>
+      <description>standing-volume: progress under the text, volume standing on the right. side-volume: a small volume beside the cover. slim: one row, progress on the edge. cover-volume: scroll on the cover for the volume.</description>
+    </key>
+    <key name="card-volume-style" type="s">
+      <choices>
+        <choice value="led"/>
+        <choice value="knob"/>
+        <choice value="pill"/>
+        <choice value="line"/>
+      </choices>
+      <default>'led'</default>
+      <summary>Look of the standing volume on cards</summary>
+    </key>
+    <key name="list-layout" type="s">
+      <choices>
+        <choice value="cover-volume"/>
+        <choice value="one-line"/>
+        <choice value="two-bars"/>
+      </choices>
+      <default>'cover-volume'</default>
+      <summary>Where things sit on a list row</summary>
+      <description>cover-volume: scroll on the cover for the volume, progress along the bottom. one-line: one line under the text is the progress, and turns into the volume from the speaker. two-bars: progress and volume side by side.</description>
+    </key>
+    <key name="list-bars-order" type="s">
+      <choices>
+        <choice value="time-left"/>
+        <choice value="volume-left"/>
+      </choices>
+      <default>'time-left'</default>
+      <summary>Which bar is on the left in the two-bars list layout</summary>
+    </key>
+    <key name="copy-on-hover-cards" type="b">
+      <default>true</default>
+      <summary>Copy a card's title or artist with a click</summary>
+    </key>
+    <key name="copy-on-hover-list" type="b">
+      <default>false</default>
+      <summary>Copy a list row's title or artist with a click</summary>
+      <description>Off by default: in the list a click on the row raises the player.</description>
+    </key>
+    <key name="scroll-titles" type="b">
+      <default>true</default>
+      <summary>Long titles slide on hover to show their end</summary>
+    </key>
+    <key name="cover-volume-animation" type="s">
+      <choices>
+        <choice value="liquid"/>
+        <choice value="cloud"/>
+        <choice value="dim"/>
+        <choice value="gray"/>
+        <choice value="ring"/>
+        <choice value="frame"/>
+        <choice value="bars"/>
+        <choice value="percent"/>
+        <choice value="speaker"/>
+        <choice value="heart"/>
+      </choices>
+      <default>'liquid'</default>
+      <summary>How the cover shows the volume while you scroll on it</summary>
+    </key>
     <key name="menu-background" type="s">
       <choices>
         <choice value="theme"/>
@@ -93,7 +171,7 @@
         <choice value="system"/>
       </choices>
       <default>'cover'</default>
-      <summary>Look of popups and menu cards</summary>
+      <summary>Look of the menu cards</summary>
       <description>'cover' is a gradient; vinyl, wave, leds, road and cassette are animated scenes.</description>
     </key>
     <key name="design-color" type="s">
@@ -115,7 +193,69 @@
     <key name="design-opacity" type="i">
       <range min="40" max="100"/>
       <default>92</default>
-      <summary>How opaque popups and cards are, in percent</summary>
+      <summary>How opaque cards are, in percent</summary>
+    </key>
+    <key name="art-follows-volume" type="b">
+      <default>true</default>
+      <summary>Dim the design's art on a card as its volume goes down</summary>
+    </key>
+    <key name="popup-style" type="s">
+      <choices>
+        <choice value="hover"/>
+        <choice value="current"/>
+        <choice value="countdown"/>
+        <choice value="mini"/>
+        <choice value="island"/>
+        <choice value="big"/>
+      </choices>
+      <default>'hover'</default>
+      <summary>Shape of the now-playing popups</summary>
+      <description>hover: buttons appear when pointed at. current: no buttons. countdown: a Next button and a line showing how long the popup stays. mini: a one-line pill. island: a black pill that grows on hover. big: a large cover with buttons under it.</description>
+    </key>
+    <key name="show-example-popup" type="i">
+      <default>0</default>
+      <summary>Counts the requests from Settings to show an example popup</summary>
+      <description>Each change shows an example popup with the current popup settings.</description>
+    </key>
+    <key name="popup-design" type="s">
+      <choices>
+        <choice value="cover"/>
+        <choice value="glass"/>
+        <choice value="vinyl"/>
+        <choice value="wave"/>
+        <choice value="leds"/>
+        <choice value="road"/>
+        <choice value="cassette"/>
+        <choice value="system"/>
+      </choices>
+      <default>'cover'</default>
+      <summary>Look of the popups</summary>
+      <description>'cover' is a gradient; vinyl, wave, leds, road and cassette are animated scenes.</description>
+    </key>
+    <key name="popup-design-color" type="s">
+      <choices>
+        <choice value="cover"/>
+        <choice value="purple"/>
+        <choice value="blue"/>
+        <choice value="teal"/>
+        <choice value="green"/>
+        <choice value="amber"/>
+        <choice value="red"/>
+        <choice value="pink"/>
+        <choice value="graphite"/>
+      </choices>
+      <default>'cover'</default>
+      <summary>Color of the design</summary>
+      <description>'cover' takes it from each album cover.</description>
+    </key>
+    <key name="popup-design-opacity" type="i">
+      <range min="40" max="100"/>
+      <default>92</default>
+      <summary>How opaque popups are, in percent</summary>
+    </key>
+    <key name="settings-version" type="i">
+      <default>0</default>
+      <summary>Which settings layout these values were written for (for updates)</summary>
     </key>
     <key name="animations" type="b">
       <default>true</default>

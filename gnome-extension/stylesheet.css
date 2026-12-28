@@ -52,6 +52,15 @@
   icon-size: 14px;
 }
 
+/* Long site names end in "…" instead of widening the menu. */
+.earful-source-name {
+  max-width: 180px;
+}
+
+.earful-cards .earful-source-name {
+  max-width: 210px;
+}
+
 .earful-title {
   max-width: 220px;
 }
@@ -140,6 +149,33 @@
   height: 16px;
   -barlevel-height: 4px;
   -slider-handle-radius: 7px;
+}
+
+/* Track progress: elapsed time, bar, length */
+.earful-progress {
+  spacing: 8px;
+  padding-top: 4px;
+}
+
+.earful-progress-time {
+  font-size: 0.8em;
+  font-feature-settings: "tnum";
+  opacity: 0.75;
+  min-width: 2.6em;
+}
+
+.earful-progress-length {
+  text-align: right;
+}
+
+.earful-progress .slider {
+  height: 16px;
+  -barlevel-height: 4px;
+  -slider-handle-radius: 6px;
+}
+
+.earful-cards .earful-progress {
+  padding-top: 10px;
 }
 
 /* Cards: each player on its own tile, controls under the cover. */
@@ -323,6 +359,126 @@
   opacity: 0.8;
 }
 
+/* Popup buttons: white on the popup's colors. */
+.earful-toast .earful-control {
+  color: #fafafa;
+}
+
+.earful-toast .earful-control:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.earful-toast .earful-play {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.earful-toast .earful-play:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Controls on hover: a strip at the right end that fades in. The colors
+   here match the plain popup; designs set their own inline. */
+.earful-toast-strip-fade {
+  width: 30px;
+  background-gradient-direction: horizontal;
+  background-gradient-start: rgba(40, 40, 46, 0);
+  background-gradient-end: rgba(40, 40, 46, 0.96);
+}
+
+.earful-toast-strip-end {
+  /* Below the close button. */
+  padding: 8px 8px 0 0;
+  border-radius: 0 19px 19px 0;
+  background-color: rgba(40, 40, 46, 0.96);
+}
+
+/* Next + countdown line */
+.earful-toast-next {
+  margin: 14px 6px 0 0;
+}
+
+.earful-toast-next .earful-control {
+  padding: 9px;
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.earful-toast-next .earful-control:hover {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.earful-toast-line {
+  height: 3px;
+  margin: 0 20px 3px 20px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.55);
+}
+
+/* Mini pill and island: one row with round corners. */
+.earful-toast-mini,
+.earful-toast-mini .earful-toast-surface,
+.earful-toast-island,
+.earful-toast-island .earful-toast-surface {
+  border-radius: 99px;
+}
+
+.earful-toast-mini .earful-toast-box,
+.earful-toast-island .earful-toast-box {
+  spacing: 10px;
+  padding: 6px 8px 6px 6px;
+}
+
+.earful-toast-mini .earful-cover,
+.earful-toast-island .earful-cover {
+  border-radius: 99px;
+}
+
+.earful-toast-island .earful-toast-text {
+  padding-right: 0;
+}
+
+.earful-toast-mini .earful-toast-controls .earful-control {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.earful-toast-mini .earful-toast-controls .earful-control:hover {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.earful-toast-close-inline {
+  margin: 0;
+}
+
+.earful-toast-island .earful-toast-surface,
+.earful-toast-island:hover .earful-toast-surface {
+  background-color: #050506;
+}
+
+/* Big cover: a column, the close button on the cover. */
+.earful-toast-big .earful-toast-box {
+  spacing: 10px;
+  padding: 10px;
+}
+
+.earful-toast-big .earful-cover {
+  border-radius: 14px;
+}
+
+.earful-toast-big .earful-toast-text {
+  padding: 0 4px 2px 4px;
+}
+
+/* 16px from the popup's edge, counting the 1px border. */
+.earful-toast-close-cover {
+  margin: 15px;
+  opacity: 0.8;
+  background-color: rgba(0, 0, 0, 0.35);
+}
+
+.earful-toast-close-cover:hover,
+.earful-toast-close-cover:focus {
+  background-color: rgba(0, 0, 0, 0.55);
+}
+
 /* Dancing bars next to what is playing */
 
 .earful-eq {
@@ -378,4 +534,330 @@
 
 .earful-menu-painted .popup-separator-menu-item-separator {
   background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Card layouts: the volume standing on the right, or beside the cover */
+.earful-card-row {
+  spacing: 12px;
+}
+
+.earful-card-controls {
+  padding-top: 6px;
+}
+
+/* Vertical volume (lib/volumeStyles.js) */
+.earful-vvol {
+  spacing: 6px;
+}
+
+.earful-vvol-compact {
+  spacing: 4px;
+}
+
+.earful-vvol .earful-volume-mute {
+  padding: 4px;
+}
+
+.earful-vvol-compact .earful-volume-mute {
+  padding: 3px;
+}
+
+.earful-vvol-compact .earful-volume-icon {
+  icon-size: 12px;
+}
+
+.earful-vvol-track {
+  min-height: 90px;
+}
+
+.earful-vvol-compact .earful-vvol-track {
+  height: 44px;
+  min-height: 44px;
+}
+
+/* LED steps */
+.earful-vvol-led {
+  width: 16px;
+  -earful-gap: 2px;
+}
+
+.earful-vvol-compact .earful-vvol-led {
+  width: 14px;
+}
+
+.earful-vvol-seg {
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.earful-vvol-led:focus .earful-vvol-seg {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.earful-vvol-lit {
+  border-radius: 2px;
+  background-color: #fafafa;
+}
+
+/* Pill */
+.earful-vvol-pill {
+  width: 14px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.earful-vvol-pill:focus {
+  background-color: rgba(255, 255, 255, 0.26);
+}
+
+.earful-vvol-compact .earful-vvol-pill {
+  width: 8px;
+}
+
+.earful-vvol-fill {
+  border-radius: 99px;
+  background-color: #fafafa;
+}
+
+/* Line (today's slider, standing up) */
+.earful-vvol-line {
+  width: 16px;
+}
+
+.earful-vvol-compact .earful-vvol-line {
+  width: 12px;
+}
+
+.earful-vvol-rail {
+  width: 4px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.earful-vvol-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background-color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.earful-vvol-compact .earful-vvol-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.earful-vvol-line:focus .earful-vvol-thumb {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+/* Studio fader */
+.earful-vvol-fader {
+  width: 38px;
+  padding-right: 2px;
+}
+
+.earful-vvol-compact .earful-vvol-fader {
+  width: 24px;
+}
+
+.earful-vvol-groove {
+  width: 4px;
+  border-radius: 2px;
+  background-color: #0b0b0d;
+}
+
+.earful-vvol-compact .earful-vvol-groove {
+  width: 3px;
+}
+
+.earful-vvol-meter {
+  width: 6px;
+}
+
+.earful-vvol-compact .earful-vvol-meter {
+  width: 4px;
+}
+
+.earful-vvol-cap {
+  width: 22px;
+  height: 14px;
+  border-radius: 3px;
+  background-gradient-direction: vertical;
+  background-gradient-start: #ececec;
+  background-gradient-end: #7a7a7a;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.earful-vvol-compact .earful-vvol-cap {
+  width: 15px;
+  height: 10px;
+}
+
+.earful-vvol-cap-line {
+  height: 2px;
+  background-color: #222;
+}
+
+.earful-vvol-fader:focus .earful-vvol-cap {
+  background-gradient-start: #ffffff;
+}
+
+/* Knob (drawn; only its size is set here) */
+.earful-vvol-knob {
+  width: 44px;
+  height: 44px;
+}
+
+.earful-vvol-compact .earful-vvol-knob {
+  width: 34px;
+  height: 34px;
+}
+
+/* Slim card: one row, the progress as a line along the bottom edge */
+.earful-card-slim {
+  padding-bottom: 6px;
+}
+
+.earful-progress-edge {
+  height: 16px;
+  padding-top: 2px;
+}
+
+.earful-progress-edge .slider {
+  height: 4px;
+  -barlevel-height: 3px;
+  -slider-handle-radius: 0;
+}
+
+.earful-progress-edge:expanded .slider {
+  height: 12px;
+  -barlevel-height: 4px;
+  -slider-handle-radius: 5px;
+}
+
+.earful-volume-slide {
+  spacing: 4px;
+  padding-top: 0;
+}
+
+/* Volume on the cover (lib/coverVolume.js); sizes are set inline */
+.earful-cv-badge {
+  background-color: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  padding: 0;
+}
+
+.earful-cv-badge:hover,
+.earful-cv-badge:focus {
+  background-color: rgba(0, 0, 0, 0.72);
+}
+
+.earful-cv-badge:active {
+  background-color: rgba(0, 0, 0, 0.85);
+}
+
+.earful-cv-percent {
+  color: #ffffff;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* List row: cover, text, controls; the edge progress may sit under it */
+.earful-list-row {
+  spacing: 12px;
+}
+
+/* One line, two jobs (lib/listBars.js SwapLine) */
+.earful-swap {
+  spacing: 6px;
+  padding-top: 3px;
+}
+
+.earful-swap-mute,
+.earful-duo-mute {
+  border-radius: 99px;
+  padding: 2px;
+}
+
+.earful-swap-icon,
+.earful-duo-icon {
+  icon-size: 14px;
+}
+
+.earful-swap .slider,
+.earful-duo .slider {
+  height: 16px;
+  -barlevel-height: 3px;
+  -slider-handle-radius: 0;
+}
+
+.earful-swap:expanded .slider,
+.earful-duo-part:expanded .slider {
+  -slider-handle-radius: 6px;
+}
+
+/* Two bars on one line (lib/listBars.js DuoBars) */
+.earful-duo {
+  spacing: 10px;
+  padding-top: 3px;
+}
+
+.earful-duo-part {
+  spacing: 0;
+}
+
+.earful-duo-clock {
+  padding: 2px;
+}
+
+.earful-duo .slider {
+  min-width: 14px;
+}
+
+/* Gaps come from the bar's margin and the value's padding, so a hidden
+   (width 0) value adds no space. */
+.earful-duo-start .slider {
+  margin-left: 6px;
+}
+
+.earful-duo-end .slider {
+  margin-right: 6px;
+}
+
+.earful-duo-start .earful-duo-value {
+  padding-left: 6px;
+}
+
+.earful-duo-end .earful-duo-value {
+  padding-right: 6px;
+}
+
+.earful-duo-value {
+  font-size: 0.75em;
+  font-feature-settings: "tnum";
+}
+
+/* Copy on hover (lib/copyLabel.js): a faint frame and a copy icon. At rest
+   1px of padding stands in for the frame, so nothing moves on hover. */
+.earful-copy {
+  /* Little room on the left, so the text stays in line with the source line
+     above (a negative margin would be neater, but St draws it badly). */
+  padding: 1px 4px 1px 2px;
+}
+
+.earful-copy-on:hover,
+.earful-copy-on:focus {
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 6px;
+  padding: 0 3px 0 1px;
+}
+
+.earful-copy-box {
+  spacing: 6px;
+}
+
+.earful-copy-icon {
+  icon-size: 12px;
 }

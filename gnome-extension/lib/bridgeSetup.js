@@ -34,6 +34,7 @@ const CHROMIUM_BROWSERS = [
     {id: 'brave', name: 'Brave', dir: 'BraveSoftware/Brave-Browser', programs: ['brave-browser', 'brave']},
     {id: 'brave-beta', name: 'Brave Beta', dir: 'BraveSoftware/Brave-Browser-Beta', programs: ['brave-browser-beta']},
     {id: 'brave-nightly', name: 'Brave Nightly', dir: 'BraveSoftware/Brave-Browser-Nightly', programs: ['brave-browser-nightly']},
+    {id: 'brave-origin', name: 'Brave Origin', dir: 'BraveSoftware/Brave-Origin', programs: ['brave-origin', 'brave-origin-browser']},
     {id: 'edge', name: 'Microsoft Edge', dir: 'microsoft-edge', programs: ['microsoft-edge', 'microsoft-edge-stable']},
     {id: 'edge-beta', name: 'Microsoft Edge Beta', dir: 'microsoft-edge-beta', programs: ['microsoft-edge-beta']},
     {id: 'edge-dev', name: 'Microsoft Edge Dev', dir: 'microsoft-edge-dev', programs: ['microsoft-edge-dev']},
@@ -41,6 +42,21 @@ const CHROMIUM_BROWSERS = [
     {id: 'vivaldi-snapshot', name: 'Vivaldi Snapshot', dir: 'vivaldi-snapshot', programs: ['vivaldi-snapshot']},
     {id: 'opera', name: 'Opera', dir: 'opera', programs: ['opera']},
 ];
+
+/**
+ * The program that opens this browser (by its name in Settings), or null.
+ * Snap Firefox counts: it opens pages fine, only its helper needs the portal.
+ */
+export function browserProgram(name, findProgram = n => GLib.find_program_in_path(n)) {
+    const programs = name === 'Firefox' ? ['firefox', 'firefox-esr']
+        : CHROMIUM_BROWSERS.find(b => b.name === name)?.programs ?? [];
+    for (const program of programs) {
+        const path = findProgram(program);
+        if (path)
+            return path;
+    }
+    return null;
+}
 
 function sandboxed(path) {
     return path.startsWith('/snap/') || path.includes('/flatpak/');
@@ -216,6 +232,89 @@ export async function status(paths, cancellable = null) {
         list.push({...target, registered});
     }
     return list;
+}
+
+// Which browsers the add-on has reached the helper from, so Settings can say
+// "connected" rather than only "ready". The helper writes it on each start.
+
+// Parts of a browser's program path, most specific first, and its name in
+// BROWSERS (a Firefox through the desktop portal is told by its hello).
+const PROGRAMS = [
+    ['/chrome-beta/', 'Google Chrome Beta'],
+    ['/chrome-unstable/', 'Google Chrome Dev'],
+    ['/google/chrome/', 'Google Chrome'],
+    ['brave-beta', 'Brave Beta'],
+    ['brave-nightly', 'Brave Nightly'],
+    ['brave-origin', 'Brave Origin'],
+    ['brave', 'Brave'],
+    ['msedge-beta', 'Microsoft Edge Beta'],
+    ['msedge-dev', 'Microsoft Edge Dev'],
+    ['msedge', 'Microsoft Edge'],
+    ['vivaldi-snapshot', 'Vivaldi Snapshot'],
+    ['vivaldi', 'Vivaldi'],
+    ['opera', 'Opera'],
+    ['chromium', 'Chromium'],
+    ['firefox', 'Firefox'],
+];
+
+/**
+ * The browser's name as Settings lists it, from the program that started the
+ * helper, else from the name the add-on sent.
+ */
+export function browserName(program, helloName) {
+    const found = PROGRAMS.find(([part]) => program.includes(part));
+    if (helloName === 'Firefox' || !found)
+        return helloName || 'Chromium';
+    return found[1];
+}
+
+// Words a browser's desktop entry contains (google-chrome, com.brave.Browser,
+// microsoft-edge, org.chromium.Chromium...).
+const BROWSER_ENTRY_WORDS = ['chrome', 'chromium', 'brave', 'edge', 'vivaldi', 'opera', 'yandex', 'firefox'];
+
+/**
+ * The browser's desktop entry from CHROME_DESKTOP, without ".desktop", or ''
+ * when it names another app. Electron apps (the Claude app, VS Code, Slack...)
+ * set CHROME_DESKTOP to their own entry, and a browser they start inherits it.
+ */
+export function browserDesktopHint(value) {
+    const entry = (value ?? '').replace(/\.desktop$/, '');
+    const lower = entry.toLowerCase();
+    return BROWSER_ENTRY_WORDS.some(word => lower.includes(word)) ? entry : '';
+}
+
+// One file per browser, so two browsers starting at once can't overwrite
+// each other's record.
+function seenDir(stateDir) {
+    return GLib.build_filenamev([stateDir, 'earful', 'bridge-seen']);
+}
+
+/** {name: unix seconds} of each browser the add-on was last seen in. */
+export function readSeen(stateDir = GLib.get_user_state_dir()) {
+    const seen = {};
+    const dirPath = seenDir(stateDir);
+    try {
+        const dir = GLib.Dir.open(dirPath, 0);
+        for (let file = dir.read_name(); file !== null; file = dir.read_name()) {
+            if (!file.endsWith('.seen'))
+                continue;
+            const [, contents] = GLib.file_get_contents(GLib.build_filenamev([dirPath, file]));
+            seen[decodeURIComponent(file.slice(0, -'.seen'.length))] =
+                Number(new TextDecoder().decode(contents)) || 0;
+        }
+        dir.close();
+    } catch {
+        // Not seen in any browser yet.
+    }
+    return seen;
+}
+
+/** Notes that the add-on just reached the helper from this browser. */
+export function markSeen(name, stateDir = GLib.get_user_state_dir()) {
+    const dirPath = seenDir(stateDir);
+    GLib.mkdir_with_parents(dirPath, 0o700);
+    GLib.file_set_contents(GLib.build_filenamev([dirPath, `${encodeURIComponent(name)}.seen`]),
+        `${Math.floor(Date.now() / 1000)}`);
 }
 
 // Keeps the registrations in line with the browser-bridge setting while the

@@ -11,6 +11,7 @@ import GLib from 'gi://GLib';
 import GLibUnix from 'gi://GLibUnix';
 
 import * as Artwork from './lib/artwork.js';
+import {browserDesktopHint, browserName, markSeen} from '../lib/bridgeSetup.js';
 import {TabPlayer} from './lib/tab-player.js';
 
 const MAX_MESSAGE_SIZE = 64 * 1024 * 1024;
@@ -29,8 +30,9 @@ const loop = new GLib.MainLoop(null, false);
 const players = new Map(); // tabId -> TabPlayer
 const browser = {
     name: 'Chromium',
-    // Set by some browser launchers; the most reliable hint when present.
-    desktopEntry: (GLib.getenv('CHROME_DESKTOP') ?? '').replace(/\.desktop$/, ''),
+    // Set by some browser launchers; the most reliable hint when it names a
+    // browser (an Electron app that starts the browser leaves its own here).
+    desktopEntry: browserDesktopHint(GLib.getenv('CHROME_DESKTOP')),
     pid: parentPid(),
 };
 
@@ -124,6 +126,12 @@ function handle(message) {
         // same for every Firefox; our own pid keeps the names apart.
         if (browser.name === 'Firefox')
             browser.pid = new Gio.Credentials().get_unix_pid();
+        // Settings shows this browser as connected from now on.
+        try {
+            markSeen(browserName(readLink(`/proc/${parentPid()}/exe`), browser.name));
+        } catch (e) {
+            log(`could not note the browser: ${e.message}`);
+        }
         for (const player of players.values())
             player.publish();
         send({type: 'ready'});

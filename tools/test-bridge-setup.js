@@ -128,6 +128,18 @@ function cleanup(root) {
     cleanup(root);
 }
 
+// 3b. Brave Origin keeps its own folder (reported on Reddit): it gets the
+// helper too, next to regular Brave.
+{
+    const {root, paths} = fakeComputer({programs: {}});
+    mkdir(join(paths.configDir, 'BraveSoftware', 'Brave-Origin'));
+    const result = await Setup.register(paths);
+    check(result.written.includes('Brave Origin'), 'Brave Origin found by its folder', JSON.stringify(result));
+    check(exists(manifest(join(paths.configDir, 'BraveSoftware', 'Brave-Origin', 'NativeMessagingHosts'))),
+        'Brave Origin gets the helper manifest');
+    cleanup(root);
+}
+
 // 4. Firefox folders: Snap creates ~/.mozilla; the new XDG layout doesn't.
 {
     const snap = fakeComputer({snapFirefox: true});
@@ -175,6 +187,40 @@ function cleanup(root) {
     }
     check(cancelled, 'cancelled registration throws CANCELLED');
     cleanup(root);
+}
+
+// "Get the add-on" opens the store in that browser itself.
+{
+    const installed = {'brave-browser': '/usr/bin/brave-browser', 'firefox': '/snap/bin/firefox'};
+    const find = name => installed[name] ?? null;
+    check(Setup.browserProgram('Brave', find) === '/usr/bin/brave-browser', 'Brave opens with its own program');
+    check(Setup.browserProgram('Firefox', find) === '/snap/bin/firefox', 'Snap Firefox opens pages too');
+    check(Setup.browserProgram('Opera', find) === null, 'a browser without a program falls back to the default');
+    check(Setup.browserName('/opt/brave.com/brave/brave', 'Chromium') === 'Brave', 'the helper tells Brave by its program');
+    check(Setup.browserName('/opt/vivaldi/vivaldi-bin', 'Chromium') === 'Vivaldi', 'and Vivaldi, which says Chromium');
+    check(Setup.browserName('/opt/brave.com/brave-origin/brave', 'Brave') === 'Brave Origin',
+        'Brave Origin is told apart from Brave');
+    check(Setup.browserDesktopHint('google-chrome.desktop') === 'google-chrome', 'CHROME_DESKTOP of a browser is used');
+    check(Setup.browserDesktopHint('com.brave.Browser.desktop') === 'com.brave.Browser', 'also a Flatpak-style name');
+    check(Setup.browserDesktopHint('com.anthropic.Claude.desktop') === '',
+        'CHROME_DESKTOP left by an app that started the browser is ignored');
+    check(Setup.browserDesktopHint(null) === '', 'no CHROME_DESKTOP, no hint');
+}
+
+// Which browsers the add-on reached, for Settings: one record per browser.
+{
+    const state = GLib.dir_make_tmp('earful-seen-XXXXXX');
+    check(Object.keys(Setup.readSeen(state)).length === 0, 'no browser seen at first');
+    Setup.markSeen('Google Chrome', state);
+    Setup.markSeen('Firefox', state);
+    Setup.markSeen('../Odd/Name', state);
+    const seen = Setup.readSeen(state);
+    check(['Google Chrome', 'Firefox', '../Odd/Name'].every(name => name in seen),
+        'each browser keeps its own record', JSON.stringify(seen));
+    check(Math.abs(seen.Firefox - Date.now() / 1000) < 5, 'a record holds the time it was seen');
+    check(!exists(join(state, 'earful', 'Odd')) && !exists(join(state, 'Odd')),
+        'a browser name never makes a path of its own');
+    cleanup(state);
 }
 
 print(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

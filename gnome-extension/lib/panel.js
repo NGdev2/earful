@@ -15,8 +15,14 @@ import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/a
 
 import {CoverArt} from './art.js';
 import * as Look from './look.js';
+import {ProgressBar} from './progress.js';
+import {CopyLabel} from './copyLabel.js';
+import {VolumeSource, volumeIcon} from './volume.js';
+import {VerticalVolume} from './volumeStyles.js';
+import {CoverVolume} from './coverVolume.js';
+import {DuoBars, SwapLine} from './listBars.js';
 import {SceneLayer} from './scenes.js';
-import {SourceLine, VERTICAL, scaleFactor} from './widgets.js';
+import {PlayerControls, SourceLine, SteadyLabel, VERTICAL, scaleFactor} from './widgets.js';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -36,29 +42,31 @@ function openSettings(extension) {
     }
 }
 
-function controlButton(iconName, onClick) {
-    const button = new St.Button({
-        style_class: 'earful-control',
-        can_focus: true,
-        y_align: Clutter.ActorAlign.CENTER,
-        child: new St.Icon({icon_name: iconName}),
-    });
-    button.connect('clicked', onClick);
-    return button;
-}
+// Width of a slide-out volume bar, in logical pixels.
+const SLIDE_WIDTH = 90;
+// How much of a card's art is left at volume 0.
+const QUIET_ART = 0.3;
 
-/** A small volume slider for a player's MPRIS volume or a set of streams. */
+/** A small horizontal volume slider: speaker (mute) and bar. */
 const VolumeSlider = GObject.registerClass(
 class VolumeSlider extends St.BoxLayout {
-    _init(audio) {
+    /**
+     * @param {VolumeSource} source
+     * @param {object} [options]
+     * @param {boolean} [options.slide] only the speaker shows; the bar slides
+     *   out from it while hovered
+     * @param {Function} [options.onSlide] called with true before the bar
+     *   slides out, and with false once it is back in
+     */
+    _init(source, {slide = false, onSlide = () => {}} = {}) {
         super._init({
-            style_class: 'earful-volume',
-            x_expand: true,
+            style_class: slide ? 'earful-volume earful-volume-slide' : 'earful-volume',
+            x_expand: !slide,
             visible: false,
+            track_hover: slide,
+            reactive: slide,
         });
-        this._audio = audio;
-        this._player = null;
-        this._streams = [];
+        this._source = source;
         this._dragging = false;
         this._updating = false;
 
@@ -71,8 +79,13 @@ class VolumeSlider extends St.BoxLayout {
             accessible_name: _('Mute'),
             child: this._icon,
         });
-        this._muteButton.connect('clicked', () => this._toggleMute());
-        this._unmuteTo = 1;
+        this._muteButton.connect('clicked', () => {
+            const value = source.toggleMute();
+            if (value === null)
+                return;
+            this._setSlider(value);
+            this._syncIcon(value);
+        });
         this.add_child(this._muteButton);
 
         this._slider = new Slider.Slider(0);
@@ -87,16 +100,36 @@ class VolumeSlider extends St.BoxLayout {
                 this.sync();
             },
             this);
-        this.add_child(this._slider);
+        if (slide) {
+            // The bar slides out to the left, so the speaker stays under
+            // the pointer.
+            this.insert_child_at_index(this._slider, 0);
+            this._slider.width = 0;
+            this._slider.opacity = 0;
+            const sync = () => {
+                const open = this.hover || this._dragging;
+                if (open)
+                    onSlide(true);
+                this._slider.ease({
+                    width: open ? SLIDE_WIDTH * scaleFactor() : 0,
+                    opacity: open ? 255 : 0,
+                    duration: 180,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onComplete: () => {
+                        if (!open && !this.hover && !this._dragging)
+                            onSlide(false);
+                    },
+                });
+            };
+            this.connect('notify::hover', sync);
+            this._slider.connect('drag-end', sync);
+        } else {
+            this.add_child(this._slider);
+        }
 
-        this.connect('destroy', () => {
-            for (const stream of this._streams)
-                stream.disconnectObject(this);
-        });
-    }
-
-    bindPlayer(player) {
-        this._bind(player, []);
+        source.connectObject('changed', () => this.sync(), this);
+        this.connect('destroy', () => source.disconnectObject(this));
+        this.sync();
     }
 
     /** Inline style for the bar, e.g. the cover's accent color. */
@@ -108,86 +141,30 @@ class VolumeSlider extends St.BoxLayout {
         this._slider.queue_repaint();
     }
 
-    bindStreams(streams) {
-        this._bind(null, streams);
-    }
-
-    _bind(player, streams) {
-        const same = player === this._player &&
-            streams.length === this._streams.length &&
-            streams.every((s, i) => s === this._streams[i]);
-        if (!same) {
-            for (const stream of this._streams)
-                stream.disconnectObject(this);
-            this._player = player;
-            this._streams = streams;
-            for (const stream of streams) {
-                stream.connectObject(
-                    'notify::volume', () => this.sync(),
-                    'notify::is-muted', () => this.sync(),
-                    this);
-            }
-        }
-        this.sync();
-    }
-
-    _read() {
-        if (this._player)
-            return this._player.volume;
-        if (this._streams.length > 0)
-            return this._audio.getVolume(this._streams);
-        return null;
-    }
-
     sync() {
-        const value = this._read();
+        const value = this._source.read();
         this.visible = value !== null;
         if (value === null || this._dragging)
             return;
+        this._setSlider(value);
+        this._syncIcon(value);
+    }
+
+    _setSlider(value) {
         this._updating = true;
         this._slider.value = value;
         this._updating = false;
-        this._syncIcon(value);
     }
 
     _onSliderChanged() {
         if (this._updating)
             return;
-        this._apply(this._slider.value);
-    }
-
-    _apply(value) {
-        if (this._player)
-            this._player.setVolume(value);
-        else
-            this._audio.setVolume(this._streams, value);
-        this._syncIcon(value);
-    }
-
-    _toggleMute() {
-        const value = this._read();
-        if (value === null)
-            return;
-        if (value > 0) {
-            this._unmuteTo = value;
-            this._apply(0);
-        } else {
-            this._apply(this._unmuteTo);
-        }
-        this._updating = true;
-        this._slider.value = value > 0 ? 0 : this._unmuteTo;
-        this._updating = false;
+        this._source.apply(this._slider.value);
+        this._syncIcon(this._slider.value);
     }
 
     _syncIcon(value) {
-        let level = 'high';
-        if (value <= 0)
-            level = 'muted';
-        else if (value < 1 / 3)
-            level = 'low';
-        else if (value < 2 / 3)
-            level = 'medium';
-        this._icon.icon_name = `audio-volume-${level}-symbolic`;
+        this._icon.icon_name = volumeIcon(value);
         this._muteButton.accessible_name = value > 0 ? _('Mute') : _('Unmute');
     }
 });
@@ -208,7 +185,9 @@ const PlayerItem = GObject.registerClass({
         this._settings = settings;
         this._style = style;
 
-        this._art = new CoverArt(COVER_SIZES[style]);
+        const slim = style === 'cards' && settings.get_string('card-layout') === 'slim';
+        const listLayout = style === 'list' ? settings.get_string('list-layout') : null;
+        this._art = new CoverArt(slim ? COVER_SIZES.list : COVER_SIZES[style]);
 
         const text = new St.BoxLayout({
             ...VERTICAL,
@@ -218,8 +197,17 @@ const PlayerItem = GObject.registerClass({
         });
         // Compact rows have no source line.
         this._source = style === 'compact' ? null : new SourceLine('earful-source');
-        this._title = new St.Label({style_class: 'earful-title'});
-        this._artist = new St.Label({style_class: 'earful-artist'});
+        if (style === 'compact') {
+            this._title = new SteadyLabel({style_class: 'earful-title'});
+            this._artist = new St.Label({style_class: 'earful-artist'});
+        } else {
+            // Copy with a click (cards by default, list when asked) and let
+            // long titles slide on hover.
+            const copy = settings.get_boolean(`copy-on-hover-${style}`);
+            const scroll = settings.get_boolean('scroll-titles');
+            this._title = new CopyLabel({styleClass: 'earful-title', copy, scroll, steady: true});
+            this._artist = new CopyLabel({styleClass: 'earful-artist', copy, scroll});
+        }
         if (this._source)
             text.add_child(this._source);
         text.add_child(this._title);
@@ -240,6 +228,7 @@ const PlayerItem = GObject.registerClass({
         });
 
         // Only on players that aren't playing: hides the row until it plays.
+        // Its room stays while hidden, so pausing doesn't widen the menu.
         this._dismiss = new St.Button({
             style_class: 'earful-control earful-dismiss',
             can_focus: true,
@@ -253,53 +242,32 @@ const PlayerItem = GObject.registerClass({
             this.hide();
         });
 
-        this._prev = controlButton('media-skip-backward-symbolic',
-            () => player.previous());
-        this._playPause = controlButton('media-playback-start-symbolic',
-            () => player.playPause());
-        this._playPause.add_style_class_name('earful-play');
-        this._next = controlButton('media-skip-forward-symbolic',
-            () => player.next());
-        const controls = new St.BoxLayout({
-            style_class: 'earful-controls',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
+        const controls = new PlayerControls(player);
+        this._controls = controls;
+        this._prev = controls.previous;
         // Hidden in compact rows, but still in the row so it's destroyed with it.
         this._prev.visible = style !== 'compact';
-        controls.add_child(this._prev);
-        controls.add_child(this._playPause);
-        controls.add_child(this._next);
 
-        this._volume = style === 'compact' ? null : new VolumeSlider(audio);
+        this._volumeSource = new VolumeSource(audio);
+        this.connect('destroy', () => this._volumeSource.destroy());
+        // The volume is drawn by the layout: a horizontal slider in list
+        // rows, standing up on cards. Compact rows have none.
+        this._volume = null;
+        this._vvolume = null;
+        // Elapsed time, bar and length; compact rows have no sliders. Slim
+        // cards and cover-volume list rows have it as a thin line along the
+        // bottom edge; the other list layouts draw their own.
+        const edge = slim || listLayout === 'cover-volume';
+        this._progress = style === 'compact' || ['one-line', 'two-bars'].includes(listLayout)
+            ? null : new ProgressBar({edge});
+        this._listBars = null;
+        this._coverVolume = null;
 
         if (style === 'cards') {
-            // Cover and text on top; volume and controls share the row below.
-            const column = new St.BoxLayout({...VERTICAL, x_expand: true});
-            const top = new St.BoxLayout({style_class: 'earful-card-top'});
-            top.add_child(this._art);
-            top.add_child(text);
-            top.add_child(this._pin);
-            top.add_child(this._dismiss);
-            const bottom = new St.BoxLayout({style_class: 'earful-card-bottom'});
-            bottom.add_child(this._volume);
-            controls.x_expand = true;
-            controls.x_align = Clutter.ActorAlign.END;
-            bottom.add_child(controls);
-            column.add_child(top);
-            column.add_child(bottom);
-            // The design's scene lies under the content, edge to edge.
-            column.style_class = 'earful-card-content';
-            this._scene = new SceneLayer(CARD_RADIUS);
-            const stack = new St.Widget({
-                layout_manager: new Clutter.BinLayout(),
-                x_expand: true,
-            });
-            stack.add_child(this._scene);
-            stack.add_child(column);
-            this.add_child(stack);
+            this._buildCard(settings.get_string('card-layout'), {text, controls});
+        } else if (style === 'list') {
+            this._buildListRow(listLayout, {text, controls});
         } else {
-            if (this._volume)
-                text.add_child(this._volume);
             this.add_child(this._art);
             this.add_child(text);
             this.add_child(this._pin);
@@ -311,7 +279,7 @@ const PlayerItem = GObject.registerClass({
             'changed', () => this._sync(),
             'closed', () => this.destroy(),
             this);
-        if (this._volume)
+        if (style !== 'compact')
             audio.connectObject('changed', () => this._syncVolume(), this);
         settings.connectObject(
             'changed::media-keys-target', () => this._syncPin(),
@@ -320,7 +288,10 @@ const PlayerItem = GObject.registerClass({
             'changed::design-color', () => this._restyle(),
             'changed::design-opacity', () => this._restyle(),
             'changed::animations', () => this._restyle(),
+            'changed::art-follows-volume', () => this._syncArt(),
             this);
+        if (this._scene)
+            this._volumeSource.connectObject('changed', () => this._syncArt(), this);
         this._art.connect('palette-changed', () => {
             this._restyle();
             this.emit('palette-changed');
@@ -331,8 +302,160 @@ const PlayerItem = GObject.registerClass({
             if (this.get_stage())
                 this._restyle();
         });
+        this._progress?.bindPlayer(player);
         this._sync();
         this._syncPin();
+    }
+
+    /**
+     * Lays out a card. standing-volume: cover and text, the progress and
+     * the controls under them, the volume standing on the right.
+     * side-volume: a small standing volume left of the cover, the progress
+     * and the controls in one row below. slim: one row with a slide-out
+     * volume, the progress as a line along the bottom edge. cover-volume:
+     * scroll on the cover for the volume, progress and controls below.
+     */
+    _buildCard(layout, {text, controls}) {
+        const volumeStyle = this._settings.get_string('card-volume-style');
+        const top = new St.BoxLayout({style_class: 'earful-card-top'});
+        const column = new St.BoxLayout({...VERTICAL, x_expand: true});
+        let content = column;
+
+        if (layout === 'cover-volume') {
+            // Scroll on the cover for the volume; the progress row is free.
+            this._coverVolume = new CoverVolume(this._art, this._volumeSource, {
+                animation: this._settings.get_string('cover-volume-animation'),
+                size: COVER_SIZES.cards,
+            });
+            top.add_child(this._coverVolume);
+            top.add_child(text);
+            top.add_child(this._pin);
+            top.add_child(this._dismiss);
+            const bottom = new St.BoxLayout({style_class: 'earful-card-bottom'});
+            this._progress.y_align = Clutter.ActorAlign.CENTER;
+            bottom.add_child(this._progress);
+            controls.x_align = Clutter.ActorAlign.END;
+            const syncControls = () => (controls.x_expand = !this._progress.visible);
+            this._progress.connect('notify::visible', syncControls);
+            syncControls();
+            bottom.add_child(controls);
+            column.add_child(top);
+            column.add_child(bottom);
+        } else if (layout === 'slim') {
+            // One row; previous is left out to give the title room.
+            this._prev.visible = false;
+            // While the bar is out the row keeps its width: the bar takes
+            // room from the title instead of widening the menu.
+            this._volume = new VolumeSlider(this._volumeSource, {
+                slide: true,
+                onSlide: open => (top.width = open ? top.width : -1),
+            });
+            this._volume.y_align = Clutter.ActorAlign.CENTER;
+            top.add_child(this._art);
+            top.add_child(text);
+            top.add_child(this._volume);
+            top.add_child(controls);
+            top.add_child(this._pin);
+            top.add_child(this._dismiss);
+            column.add_child(top);
+            column.add_child(this._progress);
+            column.add_style_class_name('earful-card-slim');
+            // The edge line grows and shows the times while the card is hovered.
+            this.connect('notify::active', () => this._progress.setExpanded(this.active));
+        } else if (layout === 'side-volume') {
+            this._vvolume = new VerticalVolume(this._volumeSource,
+                {style: volumeStyle, compact: true});
+            top.add_child(this._vvolume);
+            top.add_child(this._art);
+            top.add_child(text);
+            top.add_child(this._pin);
+            top.add_child(this._dismiss);
+            const bottom = new St.BoxLayout({style_class: 'earful-card-bottom'});
+            this._progress.y_align = Clutter.ActorAlign.CENTER;
+            bottom.add_child(this._progress);
+            // Without a bar (no length) the controls still sit on the right.
+            controls.x_align = Clutter.ActorAlign.END;
+            const syncControls = () => (controls.x_expand = !this._progress.visible);
+            this._progress.connect('notify::visible', syncControls);
+            syncControls();
+            bottom.add_child(controls);
+            column.add_child(top);
+            column.add_child(bottom);
+        } else {
+            top.add_child(this._art);
+            top.add_child(text);
+            top.add_child(this._pin);
+            top.add_child(this._dismiss);
+            controls.x_align = Clutter.ActorAlign.CENTER;
+            controls.add_style_class_name('earful-card-controls');
+            column.add_child(top);
+            column.add_child(this._progress);
+            column.add_child(controls);
+            this._vvolume = new VerticalVolume(this._volumeSource, {style: volumeStyle});
+            content = new St.BoxLayout({style_class: 'earful-card-row', x_expand: true});
+            content.add_child(column);
+            content.add_child(this._vvolume);
+        }
+
+        // The design's scene lies under the content, edge to edge.
+        content.add_style_class_name('earful-card-content');
+        this._scene = new SceneLayer(CARD_RADIUS);
+        const stack = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+        });
+        stack.add_child(this._scene);
+        stack.add_child(content);
+        this.add_child(stack);
+    }
+
+    /**
+     * Lays out a list row. cover-volume: scroll on the cover for the volume,
+     * the progress as a line along the bottom. one-line: the line under the
+     * text is the progress and turns into the volume from the speaker.
+     * two-bars: progress and volume side by side under the text.
+     */
+    _buildListRow(layout, {text, controls}) {
+        let art = this._art;
+        if (layout === 'one-line') {
+            this._listBars = new SwapLine(this._volumeSource);
+        } else if (layout === 'two-bars') {
+            this._listBars = new DuoBars(this._volumeSource,
+                {order: this._settings.get_string('list-bars-order')});
+        } else {
+            this._coverVolume = new CoverVolume(this._art, this._volumeSource, {
+                animation: this._settings.get_string('cover-volume-animation'),
+                size: COVER_SIZES.list,
+            });
+            art = this._coverVolume;
+        }
+        if (this._listBars) {
+            this._listBars.bindPlayer(this.player);
+            text.add_child(this._listBars);
+        }
+
+        const row = new St.BoxLayout({style_class: 'earful-list-row', x_expand: true});
+        row.add_child(art);
+        row.add_child(text);
+        row.add_child(this._pin);
+        row.add_child(controls);
+        row.add_child(this._dismiss);
+        if (!this._progress) {
+            this.add_child(row);
+            return;
+        }
+        const column = new St.BoxLayout({...VERTICAL, x_expand: true});
+        column.add_child(row);
+        column.add_child(this._progress);
+        // The edge line grows and shows the times while the row is hovered.
+        this.connect('notify::active', () => this._progress.setExpanded(this.active));
+        this.add_child(column);
+    }
+
+    /** Called once a second while the menu is open. */
+    tick() {
+        this._progress?.tick();
+        this._listBars?.tick();
     }
 
     _restyle() {
@@ -344,20 +467,36 @@ const PlayerItem = GObject.registerClass({
                 this.add_style_class_name('earful-painted');
             else
                 this.remove_style_class_name('earful-painted');
-            this._volume.setSliderStyle(Look.sliderStyle(look, palette));
+            this._volume?.setSliderStyle(Look.sliderStyle(look, palette));
+            this._progress.setSliderStyle(Look.sliderStyle(look, palette));
+            this._vvolume?.setAccent(Look.accentColor(look, palette));
+            this._vvolume?.setPlaying(this.player.isPlaying);
             this._scene.update(look, palette, this.player.isPlaying);
         }
+        // On the system theme there is no design accent; the cover's own works.
+        this._coverVolume?.setAccent(Look.accentColor(look, palette) ??
+            (palette ? `rgb(${palette.accent.join(', ')})` : null));
+        this._coverVolume?.setPlaying(this.player.isPlaying);
         this._source?.update(this.player, look.animate, Look.accentColor(look, palette));
     }
 
     _syncVolume() {
-        if (!this._volume)
-            return;
         // The player's own volume if it has one, else its mixer streams.
         if (this.player.volume !== null)
-            this._volume.bindPlayer(this.player);
+            this._volumeSource.bindPlayer(this.player);
         else
-            this._volume.bindStreams(this._audio.streamsFor(this.player));
+            this._volumeSource.bindStreams(this._audio.streamsFor(this.player));
+    }
+
+    /**
+     * The design's art dims as the volume goes down, never out of sight. A
+     * player without a known volume shows it fully.
+     */
+    _syncArt() {
+        const volume = this._settings.get_boolean('art-follows-volume')
+            ? this._volumeSource.read() : null;
+        this._scene?.setStrength(volume === null
+            ? 1 : QUIET_ART + (1 - QUIET_ART) * Math.clamp(volume, 0, 1));
     }
 
     _syncPin() {
@@ -374,16 +513,11 @@ const PlayerItem = GObject.registerClass({
         this._title.text = p.title;
         this._artist.text = p.artistText;
         this._artist.visible = this._artist.text !== '';
-        this._playPause.child.icon_name = p.isPlaying
-            ? 'media-playback-pause-symbolic'
-            : 'media-playback-start-symbolic';
-        this._dismiss.visible = !p.isPlaying;
+        this._controls.sync();
+        this._dismiss.child.opacity = p.isPlaying ? 0 : 255;
+        this._dismiss.reactive = this._dismiss.can_focus = !p.isPlaying;
         // Back on the list when it plays again, even while the menu is open.
         this.visible = !p.dismissed;
-        this._prev.reactive = p.canGoPrevious;
-        this._next.reactive = p.canGoNext;
-        this._prev.opacity = p.canGoPrevious ? 255 : 100;
-        this._next.opacity = p.canGoNext ? 255 : 100;
 
         if (p.isPlaying)
             this.add_style_pseudo_class('playing');
@@ -430,7 +564,9 @@ class AudioAppItem extends PopupMenu.PopupBaseMenuItem {
         // "mpv" above "My Trip" when the app says what it plays.
         this._source = new St.Label({style_class: 'earful-source'});
         this._name = new St.Label({style_class: 'earful-title'});
-        this._volume = new VolumeSlider(audio);
+        this._volumeSource = new VolumeSource(audio);
+        this._volume = new VolumeSlider(this._volumeSource);
+        this.connect('destroy', () => this._volumeSource.destroy());
         text.add_child(this._source);
         text.add_child(this._name);
         text.add_child(this._volume);
@@ -449,7 +585,7 @@ class AudioAppItem extends PopupMenu.PopupBaseMenuItem {
         this._source.text = entry.detail ? entry.name : '';
         this._source.visible = entry.detail !== '';
         this._name.text = entry.detail || entry.name;
-        this._volume.bindStreams(entry.streams);
+        this._volumeSource.bindStreams(entry.streams);
     }
 
     activate(event) {
@@ -533,6 +669,14 @@ class EarfulIndicator extends PanelMenu.Button {
             'changed::hide-when-idle', () => this._syncPanel(),
             'changed::show-audio-only-apps', () => this._syncOthers(),
             'changed::menu-style', () => this._queueRebuild(),
+            'changed::card-layout', () => this._queueRebuild(),
+            'changed::card-volume-style', () => this._queueRebuild(),
+            'changed::cover-volume-animation', () => this._queueRebuild(),
+            'changed::list-layout', () => this._queueRebuild(),
+            'changed::list-bars-order', () => this._queueRebuild(),
+            'changed::copy-on-hover-cards', () => this._queueRebuild(),
+            'changed::copy-on-hover-list', () => this._queueRebuild(),
+            'changed::scroll-titles', () => this._queueRebuild(),
             'changed::menu-background', () => this._syncBackground(),
             'changed::design', () => this._syncBackground(),
             'changed::design-color', () => this._syncBackground(),
@@ -553,6 +697,7 @@ class EarfulIndicator extends PanelMenu.Button {
             this._syncOthers();
             if (open)
                 this._fitToScreen();
+            this._syncClock(open);
         }, this);
 
         this._rebuild();
@@ -715,9 +860,34 @@ class EarfulIndicator extends PanelMenu.Button {
         this._label.visible = text !== '';
     }
 
+    /** Progress bars move once a second, only while the menu is open. */
+    _syncClock(open) {
+        if (open && !this._clockId) {
+            for (const player of this._manager.players)
+                player.refreshPosition();
+            this._clockTicks = 0;
+            this._clockId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+                // Ask again every 5 s, for players that jump without saying so.
+                if (++this._clockTicks % 5 === 0) {
+                    for (const player of this._manager.players)
+                        player.refreshPosition();
+                }
+                for (const item of this._section._getMenuItems()) {
+                    if (item instanceof PlayerItem)
+                        item.tick();
+                }
+                return GLib.SOURCE_CONTINUE;
+            });
+        } else if (!open && this._clockId) {
+            GLib.source_remove(this._clockId);
+            this._clockId = 0;
+        }
+    }
+
     destroy() {
         if (this._rebuildId)
             GLib.source_remove(this._rebuildId);
+        this._syncClock(false);
         this._settings.disconnectObject(this);
         this._manager.disconnectObject(this);
         this._audio.disconnectObject(this);

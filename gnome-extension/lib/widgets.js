@@ -4,7 +4,10 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
+
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 // Constructor properties for a vertical St.BoxLayout. GNOME 48 added
 // `orientation` and GNOME 51 removed the older `vertical`.
@@ -16,6 +19,95 @@ export const VERTICAL = GObject.Object.find_property.call(St.BoxLayout, 'orienta
 export function scaleFactor() {
     return St.ThemeContext.get_for_stage(global.stage).scale_factor;
 }
+
+/** A round icon button, e.g. play or next. */
+export function controlButton(iconName, accessibleName, onClick) {
+    const button = new St.Button({
+        style_class: 'earful-control',
+        can_focus: true,
+        y_align: Clutter.ActorAlign.CENTER,
+        accessible_name: accessibleName,
+        child: new St.Icon({icon_name: iconName}),
+    });
+    button.connect('clicked', onClick);
+    return button;
+}
+
+/**
+ * A label that asks for the room its text takes in bold, also while it
+ * isn't bold: a title that is bold only while its player plays doesn't
+ * change the menu's width on pause.
+ */
+export const SteadyLabel = GObject.registerClass(
+class SteadyLabel extends St.Label {
+    vfunc_get_preferred_width(forHeight) {
+        const [min, natural] = super.vfunc_get_preferred_width(forHeight);
+        const text = this.clutter_text;
+        if (!text.text || !text.font_name)
+            return [min, natural];
+        // A layout and font of its own: the text's layout depends on its
+        // allocation, which can't be asked for while sizes are worked out.
+        const font = Pango.FontDescription.from_string(text.font_name);
+        const layout = text.create_pango_layout(text.text);
+        layout.set_font_description(font);
+        const [plain] = layout.get_pixel_size();
+        font.set_weight(Pango.Weight.BOLD);
+        layout.set_font_description(font);
+        const [wide] = layout.get_pixel_size();
+        // A title cut at the theme's max-width is as wide either way.
+        const max = this.get_theme_node().get_max_width();
+        const steady = natural + Math.max(0, wide - plain);
+        return [min, max >= 0 ? Math.min(steady, max) : steady];
+    }
+});
+
+/**
+ * Previous, play/pause and next for one player. sync() follows the player:
+ * the play/pause icon, and dimmed skip buttons the player can't use.
+ */
+export const PlayerControls = GObject.registerClass(
+class PlayerControls extends St.BoxLayout {
+    /**
+     * @param {object} player
+     * @param {object} [options]
+     * @param {string} [options.styleClass]
+     * @param {boolean} [options.previous] include previous and play/pause
+     *   (without them it's a lone next button)
+     */
+    _init(player, {styleClass = 'earful-controls', previous = true} = {}) {
+        super._init({style_class: styleClass, y_align: Clutter.ActorAlign.CENTER});
+        this._player = player;
+        if (previous) {
+            this.previous = controlButton('media-skip-backward-symbolic',
+                _('Previous'), () => player.previous());
+            this.playPause = controlButton('media-playback-start-symbolic',
+                _('Play'), () => player.playPause());
+            this.playPause.add_style_class_name('earful-play');
+            this.add_child(this.previous);
+            this.add_child(this.playPause);
+        }
+        this.next = controlButton('media-skip-forward-symbolic',
+            _('Next'), () => player.next());
+        this.add_child(this.next);
+        this.sync();
+    }
+
+    sync() {
+        const p = this._player;
+        if (this.playPause) {
+            this.playPause.child.icon_name = p.isPlaying
+                ? 'media-playback-pause-symbolic'
+                : 'media-playback-start-symbolic';
+            this.playPause.accessible_name = p.isPlaying ? _('Pause') : _('Play');
+        }
+        if (this.previous) {
+            this.previous.reactive = p.canGoPrevious;
+            this.previous.opacity = p.canGoPrevious ? 255 : 100;
+        }
+        this.next.reactive = p.canGoNext;
+        this.next.opacity = p.canGoNext ? 255 : 100;
+    }
+});
 
 const BARS = 3;
 // Heights the bars rest at between dances.
@@ -121,7 +213,11 @@ class SourceLine extends St.BoxLayout {
             style_class: `${styleClass}-icon`,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        // Site names can be a whole sentence; the label is cut with "…".
+        this._label = new St.Label({
+            style_class: `${styleClass}-name`,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         this._equalizer = new Equalizer();
         this.add_child(this._icon);
         this.add_child(this._label);

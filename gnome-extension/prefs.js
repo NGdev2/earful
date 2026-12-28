@@ -10,26 +10,80 @@ import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Ex
 import * as BridgeSetup from './lib/bridgeSetup.js';
 
 // Where to get the Earful Bridge add-on.
-const ADDON_PAGES = [
-    [() => _('Chrome, Brave, Edge'), 'https://github.com/NGdev2/earful#browser-tabs-as-separate-players-optional'],
-    [() => _('Firefox'), 'https://addons.mozilla.org/firefox/addon/earful-bridge/'],
-];
+const CHROME_ADDON = 'https://chromewebstore.google.com/detail/hlomkcgmmialafamfkkpiamgefhlidll';
+const FIREFOX_ADDON = 'https://addons.mozilla.org/firefox/addon/earful-bridge/';
+
+/** Opens the store page in that browser itself, else in the default one. */
+function openIn(browser, uri, window) {
+    const program = BridgeSetup.browserProgram(browser);
+    if (program) {
+        try {
+            Gio.Subprocess.new([program, uri], Gio.SubprocessFlags.NONE);
+            return;
+        } catch (e) {
+            logError(e, `Earful: could not start ${browser}`);
+        }
+    }
+    new Gtk.UriLauncher({uri}).launch(window, null, null);
+}
+
+/** "Connected: Google Chrome, Firefox · ready for 5 more" and the like. */
+function browsersSummary(enabled, connected, total) {
+    if (!enabled)
+        return _('Off');
+    const rest = total - connected.length;
+    if (connected.length === 0)
+        return _('Ready for %d browsers. Add the add-on to one of them.').format(total);
+    const names = _('Connected: %s').format(connected.join(', '));
+    return rest > 0 ? `${names} · ${_('ready for %d more').format(rest)}` : names;
+}
 // The shell (re)registers the helper when the switch changes; let it finish first.
 const BRIDGE_REFRESH_DELAY_MS = 800;
 
-const POSITIONS = [
-    ['top-left', () => _('Top left')],
-    ['top-center', () => _('Top center')],
-    ['top-right', () => _('Top right')],
-    ['bottom-left', () => _('Bottom left')],
-    ['bottom-center', () => _('Bottom center')],
-    ['bottom-right', () => _('Bottom right')],
-];
+
 
 const MENU_STYLES = [
     ['cards', () => _('Cards')],
     ['list', () => _('List')],
     ['compact', () => _('Compact (no sliders)')],
+];
+
+const CARD_LAYOUTS = [
+    ['standing-volume', () => _('Volume on the right')],
+    ['side-volume', () => _('Volume beside the cover')],
+    ['slim', () => _('Slim')],
+    ['cover-volume', () => _('Volume on the cover')],
+];
+
+const LIST_LAYOUTS = [
+    ['cover-volume', () => _('Volume on the cover')],
+    ['one-line', () => _('One line, two jobs')],
+    ['two-bars', () => _('Two bars')],
+];
+
+const LIST_BARS_ORDERS = [
+    ['time-left', () => _('Time left, volume right')],
+    ['volume-left', () => _('Volume left, time right')],
+];
+
+const COVER_ANIMATIONS = [
+    ['liquid', () => _('Liquid')],
+    ['cloud', () => _('Cloud')],
+    ['dim', () => _('Dim above')],
+    ['gray', () => _('Gray above')],
+    ['ring', () => _('Ring')],
+    ['frame', () => _('Frame')],
+    ['bars', () => _('Bars')],
+    ['percent', () => _('Percent')],
+    ['speaker', () => _('Speaker waves')],
+    ['heart', () => _('Heart')],
+];
+
+const VOLUME_STYLES = [
+    ['led', () => _('LED steps')],
+    ['knob', () => _('Knob')],
+    ['pill', () => _('Pill')],
+    ['line', () => _('Line')],
 ];
 
 const MENU_BACKGROUNDS = [
@@ -48,6 +102,18 @@ const DESIGNS = [
     ['road', () => _('Note road')],
     ['cassette', () => _('Cassette')],
     ['system', () => _('System theme')],
+];
+
+// The designs that draw a scene.
+const SCENE_DESIGNS = ['vinyl', 'wave', 'leds', 'road', 'cassette'];
+
+const POPUP_STYLES = [
+    ['hover', () => _('Controls on hover')],
+    ['current', () => _('Classic, no controls')],
+    ['countdown', () => _('Next button and timer line')],
+    ['mini', () => _('Mini pill')],
+    ['island', () => _('Island')],
+    ['big', () => _('Big cover')],
 ];
 
 const COLORS = [
@@ -84,6 +150,24 @@ function spinRow(settings, key, title, lower, upper) {
 }
 
 /** A drop-down for a string key with fixed choices, as [id, label] pairs. */
+/** A slider between two named ends for an int key from 0 to 100. */
+function sliderRow(settings, key, title, [start, end], subtitle = '') {
+    const row = new Adw.ActionRow({title, subtitle});
+    const scale = new Gtk.Scale({
+        adjustment: new Gtk.Adjustment({lower: 0, upper: 100, step_increment: 1, page_increment: 10}),
+        draw_value: false,
+        hexpand: true,
+        width_request: 220,
+        valign: Gtk.Align.CENTER,
+    });
+    scale.add_mark(0, Gtk.PositionType.BOTTOM, start);
+    scale.add_mark(50, Gtk.PositionType.BOTTOM, null);
+    scale.add_mark(100, Gtk.PositionType.BOTTOM, end);
+    settings.bind(key, scale.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+    row.add_suffix(scale);
+    return row;
+}
+
 function choiceRow(window, settings, key, title, choices, subtitle = '') {
     const row = new Adw.ComboRow({
         title,
@@ -193,59 +277,190 @@ function addPlayerSwitches(group, settings, key, running, onWhenListed) {
 
 export default class EarfulPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
+        this._window = window;
         const settings = this.getSettings();
         window.set_default_size(620, 760);
 
-        const page = new Adw.PreferencesPage();
-        window.add(page);
-
-        // Look
-        const look = new Adw.PreferencesGroup({
-            title: _('Look'),
-            description: _('Make the menu and popups yours.'),
+        // Three pages: how the menu looks, the popups, and how Earful behaves.
+        const menuPage = new Adw.PreferencesPage({
+            title: _('Menu'),
+            icon_name: 'view-list-symbolic',
         });
-        page.add(look);
-        look.add(choiceRow(window, settings, 'menu-style', _('Menu style'), MENU_STYLES));
-        look.add(choiceRow(window, settings, 'menu-background', _('Menu background'),
-            MENU_BACKGROUNDS, _('Match the music takes the colors of the song that is playing.')));
-        look.add(choiceRow(window, settings, 'design', _('Design'), DESIGNS,
-            _('Popups and cards. Scenes like Vinyl move while music plays.')));
+        const popupPage = new Adw.PreferencesPage({
+            title: _('Popups'),
+            icon_name: 'emblem-music-symbolic',
+        });
+        const page = new Adw.PreferencesPage({
+            title: _('Behaviour'),
+            icon_name: 'emblem-system-symbolic',
+        });
+        window.add(menuPage);
+        window.add(popupPage);
+        window.add(page);
+        // Greys out options that don't apply; runs again when these keys change.
+        const follow = (keys, sync) => {
+            sync();
+            const ids = keys.map(key => settings.connect(`changed::${key}`, sync));
+            window.connect('close-request', () => ids.forEach(id => settings.disconnect(id)));
+        };
+
+        // Menu: style and layout
+        const layout = new Adw.PreferencesGroup({
+            title: _('Players'),
+            description: _('How each player looks in the top bar menu.'),
+        });
+        menuPage.add(layout);
+        layout.add(choiceRow(window, settings, 'menu-style', _('Menu style'), MENU_STYLES));
+        const cardLayout = choiceRow(window, settings, 'card-layout', _('Card layout'),
+            CARD_LAYOUTS, _('The progress bar and where the volume sits.'));
+        const volumeStyle = choiceRow(window, settings, 'card-volume-style',
+            _('Volume style'), VOLUME_STYLES);
+        const listLayout = choiceRow(window, settings, 'list-layout', _('List layout'),
+            LIST_LAYOUTS, _('The progress bar and where the volume sits.'));
+        const barsOrder = choiceRow(window, settings, 'list-bars-order',
+            _('Bars'), LIST_BARS_ORDERS);
+        const coverAnimation = choiceRow(window, settings, 'cover-volume-animation',
+            _('Cover animation'), COVER_ANIMATIONS,
+            _('Scroll on the cover to change the volume.'));
+        // One switch for copying, following the menu style shown.
+        const copyRow = new Adw.SwitchRow({
+            title: _('Copy on hover'),
+            subtitle: _('Click a title or artist to copy it.'),
+        });
+        const scrollRow = switchRow(settings, 'scroll-titles', _('Slide long titles'),
+            _('Pointing at a long title shows its end.'));
+        for (const row of [cardLayout, volumeStyle, listLayout, barsOrder, coverAnimation,
+            copyRow, scrollRow])
+            layout.add(row);
+        const copyKey = () => settings.get_string('menu-style') === 'list'
+            ? 'copy-on-hover-list' : 'copy-on-hover-cards';
+        copyRow.connect('notify::active', () => {
+            if (settings.get_string('menu-style') !== 'compact' &&
+                settings.get_boolean(copyKey()) !== copyRow.active)
+                settings.set_boolean(copyKey(), copyRow.active);
+        });
+
+        // Menu: colors
+        const look = new Adw.PreferencesGroup({title: _('Look')});
+        menuPage.add(look);
+        const design = choiceRow(window, settings, 'design', _('Card design'), DESIGNS,
+            _('Scenes like Vinyl move while music plays.'));
         const color = choiceRow(window, settings, 'design-color', _('Color'), COLORS);
         const opacity = spinRow(settings, 'design-opacity', _('Opacity (%)'), 40, 100);
-        // The system theme brings its own colors and background.
-        const syncDesign = () => {
-            const own = settings.get_string('design') !== 'system';
-            color.sensitive = own;
-            opacity.sensitive = own;
-        };
-        syncDesign();
-        const designId = settings.connect('changed::design', syncDesign);
-        window.connect('close-request', () => settings.disconnect(designId));
+        const artVolume = switchRow(settings, 'art-follows-volume', _('Art follows the volume'),
+            _('The vinyl, cassette and other scenes dim as you turn a player down.'));
+        look.add(design);
         look.add(color);
         look.add(opacity);
-        look.add(switchRow(settings, 'animations', _('Animations'),
-            _('Moving scenes and little dancing bars while music plays.')));
+        look.add(artVolume);
+        look.add(choiceRow(window, settings, 'menu-background', _('Menu background'),
+            MENU_BACKGROUNDS, _('Match the music takes the colors of the song that is playing.')));
+
+        // Each option only matters where it is used.
+        follow(['menu-style', 'card-layout', 'list-layout', 'design', 'menu-background',
+            'copy-on-hover-cards', 'copy-on-hover-list'], () => {
+            const style = settings.get_string('menu-style');
+            // Compact rows have nothing to copy or slide.
+            copyRow.sensitive = style !== 'compact';
+            scrollRow.sensitive = style !== 'compact';
+            copyRow.active = style !== 'compact' && settings.get_boolean(copyKey());
+            const cards = style === 'cards', list = style === 'list';
+            const card = settings.get_string('card-layout');
+            const row = settings.get_string('list-layout');
+            cardLayout.sensitive = cards;
+            volumeStyle.sensitive = cards && ['standing-volume', 'side-volume'].includes(card);
+            listLayout.sensitive = list;
+            barsOrder.sensitive = list && row === 'two-bars';
+            coverAnimation.sensitive = (cards && card === 'cover-volume') ||
+                (list && row === 'cover-volume');
+            // Only cards are painted; the color and opacity also tint a
+            // dark or music-colored menu background.
+            design.sensitive = cards;
+            const painted = cards && settings.get_string('design') !== 'system';
+            artVolume.sensitive = cards && SCENE_DESIGNS.includes(settings.get_string('design'));
+            const tinted = ['dark', 'music'].includes(settings.get_string('menu-background'));
+            color.sensitive = painted || tinted;
+            opacity.sensitive = painted || tinted;
+        });
 
         // Popups
         const popups = new Adw.PreferencesGroup({
             title: _('Now playing popups'),
             description: _('A small card that fades out when a new track starts.'),
         });
-        page.add(popups);
-
+        popupPage.add(popups);
+        // Shows one on screen with these settings, right away.
+        const example = new Gtk.Button({
+            label: _('Show example'),
+            valign: Gtk.Align.CENTER,
+            tooltip_text: _('Show an example popup with these settings'),
+        });
+        example.connect('clicked', () => settings.set_int('show-example-popup',
+            (settings.get_int('show-example-popup') + 1) % 1000));
+        popups.header_suffix = example;
         popups.add(switchRow(settings, 'toasts-enabled', _('Show popups')));
-        popups.add(choiceRow(window, settings, 'toast-position', _('Position'), POSITIONS));
-        popups.add(spinRow(settings, 'toast-duration', _('Seconds on screen'), 2, 30));
-        popups.add(spinRow(settings, 'toast-max-visible', _('Maximum at once'), 1, 6));
-        popups.add(switchRow(settings, 'toast-shadow', _('Shadow')));
-        popups.add(switchRow(settings, 'toast-hide-when-app-focused',
+        const popupRows = [
+            sliderRow(settings, 'toast-x', _('Across'), [_('Left'), _('Right')],
+                _('Move it to see an example where popups will appear.')),
+            sliderRow(settings, 'toast-y', _('Height'), [_('Top'), _('Bottom')]),
+            spinRow(settings, 'toast-duration', _('Seconds on screen'), 2, 30),
+            spinRow(settings, 'toast-max-visible', _('Maximum at once'), 1, 6),
+        ];
+        popupRows.forEach(row => popups.add(row));
+
+        const popupLook = new Adw.PreferencesGroup({title: _('Look')});
+        popupPage.add(popupLook);
+        const popupStyle = choiceRow(window, settings, 'popup-style', _('Style'), POPUP_STYLES);
+        const popupDesign = choiceRow(window, settings, 'popup-design', _('Design'), DESIGNS);
+        const popupColor = choiceRow(window, settings, 'popup-design-color', _('Color'), COLORS);
+        const popupOpacity = spinRow(settings, 'popup-design-opacity', _('Opacity (%)'), 40, 100);
+        const shadow = switchRow(settings, 'toast-shadow', _('Shadow'));
+        [popupStyle, popupDesign, popupColor, popupOpacity, shadow].forEach(row => popupLook.add(row));
+
+        const skip = new Adw.PreferencesGroup({title: _('When to stay quiet')});
+        popupPage.add(skip);
+        skip.add(switchRow(settings, 'toast-hide-when-app-focused',
             _('Skip when the player is in front'),
             _('You already see what is playing.')));
-        popups.add(switchRow(settings, 'toast-hide-in-fullscreen',
+        skip.add(switchRow(settings, 'toast-hide-in-fullscreen',
             _('Skip over fullscreen windows'),
             _('Games, movies and presentations stay clean.')));
-        popups.add(switchRow(settings, 'toast-respect-dnd',
+        skip.add(switchRow(settings, 'toast-respect-dnd',
             _('Follow Do Not Disturb')));
+
+        // Per app
+        const apps = new Adw.PreferencesGroup({
+            title: _('Popups per player'),
+            description: _('Turn popups off for players you do not care about. Start a player to see it here.'),
+        });
+        popupPage.add(apps);
+
+        follow(['toasts-enabled', 'popup-design', 'popup-style'], () => {
+            const on = settings.get_boolean('toasts-enabled');
+            popupRows.forEach(row => (row.sensitive = on));
+            [popupLook, skip, apps].forEach(group => (group.sensitive = on));
+            example.sensitive = on;
+            const style = settings.get_string('popup-style');
+            // The island is always black; the system theme brings its own
+            // colors and background.
+            const island = style === 'island';
+            const own = settings.get_string('popup-design') !== 'system';
+            popupDesign.sensitive = !island;
+            popupColor.sensitive = !island && own;
+            popupOpacity.sensitive = !island && own;
+            if (island)
+                popupDesign.subtitle = _('The island is always black.');
+            else if (style === 'mini' || style === 'big')
+                popupDesign.subtitle = _('Scenes move only in the wide styles; here the design sets the colors.');
+            else
+                popupDesign.subtitle = _('Scenes like Vinyl move while music plays.');
+        });
+
+        // Behaviour
+        const general = new Adw.PreferencesGroup({title: _('Motion')});
+        page.add(general);
+        general.add(switchRow(settings, 'animations', _('Animations'),
+            _('Moving scenes and little dancing bars while music plays, in the menu and in popups.')));
 
         // Focus mode
         const focus = new Adw.PreferencesGroup({
@@ -281,7 +496,9 @@ export default class EarfulPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(switchRow(settings, 'show-panel-label',
             _('Show the playing track next to the icon')));
-        panel.add(spinRow(settings, 'panel-label-max-chars', _('Label length'), 10, 80));
+        const labelLength = spinRow(settings, 'panel-label-max-chars', _('Label length'), 10, 80);
+        settings.bind('show-panel-label', labelLength, 'sensitive', Gio.SettingsBindFlags.GET);
+        panel.add(labelLength);
         panel.add(switchRow(settings, 'hide-when-idle',
             _('Hide the button when nothing is playing')));
         panel.add(switchRow(settings, 'show-audio-only-apps',
@@ -296,14 +513,6 @@ export default class EarfulPreferences extends ExtensionPreferences {
         page.add(tabs);
         tabs.add(switchRow(settings, 'browser-bridge', _('Show each tab as its own player'),
             _('Lets the add-on start Earful\'s small helper program.')));
-        const getAddon = new Adw.ActionRow({title: _('Get the add-on')});
-        for (const [label, uri] of ADDON_PAGES) {
-            const button = new Gtk.Button({label: label(), valign: Gtk.Align.CENTER});
-            button.connect('clicked', () =>
-                new Gtk.UriLauncher({uri}).launch(window, null, null));
-            getAddon.add_suffix(button);
-        }
-        tabs.add(getAddon);
         this._browserRows = [];
         const refresh = () => this._fillBrowsers(settings, tabs).catch(e =>
             logError(e, 'Earful: could not check browser tabs'));
@@ -324,6 +533,17 @@ export default class EarfulPreferences extends ExtensionPreferences {
             if (refreshId)
                 GLib.source_remove(refreshId);
         });
+        // Back from adding the add-on in a browser: show it as connected.
+        let seenNames = Object.keys(BridgeSetup.readSeen()).sort().join('\n');
+        window.connect('notify::is-active', () => {
+            if (!window.is_active)
+                return;
+            const names = Object.keys(BridgeSetup.readSeen()).sort().join('\n');
+            if (names !== seenNames) {
+                seenNames = names;
+                refresh();
+            }
+        });
 
         // Playback
         const playback = new Adw.PreferencesGroup({title: _('Playback')});
@@ -342,13 +562,6 @@ export default class EarfulPreferences extends ExtensionPreferences {
         });
         settings.bind('pause-others', keep, 'sensitive', Gio.SettingsBindFlags.GET);
         page.add(keep);
-
-        // Per app
-        const apps = new Adw.PreferencesGroup({
-            title: _('Popups per player'),
-            description: _('Turn popups off for players you do not care about. Start a player to see it here.'),
-        });
-        page.add(apps);
 
         this._fillPlayers(settings, keep, apps).catch(e =>
             logError(e, 'Earful: could not list players'));
@@ -370,6 +583,7 @@ export default class EarfulPreferences extends ExtensionPreferences {
         if (turn !== this._browserTurn)
             return;
 
+        const wasExpanded = this._browserRows.some(row => row.expanded);
         for (const row of this._browserRows)
             group.remove(row);
         this._browserRows = [];
@@ -381,16 +595,42 @@ export default class EarfulPreferences extends ExtensionPreferences {
         const byName = new Map();
         for (const browser of found)
             byName.set(browser.name, (byName.get(browser.name) ?? false) || browser.registered);
-        if (byName.size === 0)
+        if (byName.size === 0) {
             add(new Adw.ActionRow({title: _('No supported browser found')}));
+            return;
+        }
+
+        // Where the add-on has already reached Earful, and where it hasn't yet.
+        const seen = BridgeSetup.readSeen();
+        const connected = [...byName.keys()].filter(name => name in seen);
+        const browsers = new Adw.ExpanderRow({
+            title: _('Browsers'),
+            subtitle: browsersSummary(enabled, connected, byName.size),
+            expanded: wasExpanded,
+        });
+        add(browsers);
+
         for (const [name, registered] of byName) {
-            let subtitle = enabled ? _('Ready. Add the add-on to this browser.') : _('Off');
+            const isFirefox = name === 'Firefox';
+            let subtitle = _('Off');
             if (enabled && !registered)
                 subtitle = _('Could not set up. Restart your computer to try again.');
-            if (name === 'Firefox' && enabled && blocked)
+            else if (enabled && isFirefox && blocked)
                 subtitle = _('Firefox is not allowed to start Earful\'s helper.');
+            else if (enabled && name in seen)
+                subtitle = _('Add-on connected');
+            else if (enabled)
+                subtitle = _('Not seen yet. Add the add-on, or play something there to check.');
             const row = new Adw.ActionRow({title: GLib.markup_escape_text(name, -1), subtitle});
-            if (name === 'Firefox' && enabled && blocked) {
+            if (enabled && registered && !(name in seen) && !(isFirefox && blocked)) {
+                const get = new Gtk.Button({label: _('Get the add-on'), valign: Gtk.Align.CENTER});
+                get.connect('clicked', () => openIn(name, isFirefox ? FIREFOX_ADDON : CHROME_ADDON,
+                    this._window));
+                row.add_suffix(get);
+            }
+            if (enabled && name in seen)
+                row.add_prefix(new Gtk.Image({icon_name: 'emblem-ok-symbolic'}));
+            if (isFirefox && enabled && blocked) {
                 const again = new Gtk.Button({label: _('Ask again'), valign: Gtk.Align.CENTER});
                 again.connect('clicked', async () => {
                     again.sensitive = false;
@@ -404,7 +644,7 @@ export default class EarfulPreferences extends ExtensionPreferences {
                 });
                 row.add_suffix(again);
             }
-            add(row);
+            browsers.add_row(row);
         }
     }
 

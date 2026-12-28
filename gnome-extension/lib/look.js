@@ -25,12 +25,15 @@ const rgba = (c, alpha) => `rgba(${c.join(', ')}, ${alpha.toFixed(2)})`;
 // Mixes a color with white, for hover.
 const lighten = (c, amount) => c.map(v => Math.round(v + (255 - v) * amount));
 
-/** Reads the design settings once per restyle. */
-export function lookFromSettings(settings) {
+/**
+ * Reads the design settings once per restyle: the cards', or with prefix
+ * 'popup-' the popups' own.
+ */
+export function lookFromSettings(settings, prefix = '') {
     return {
-        design: settings.get_string('design'),
-        color: settings.get_string('design-color'),
-        opacity: settings.get_int('design-opacity') / 100,
+        design: settings.get_string(`${prefix}design`),
+        color: settings.get_string(`${prefix}design-color`),
+        opacity: settings.get_int(`${prefix}design-opacity`) / 100,
         animate: settings.get_boolean('animations'),
     };
 }
@@ -71,6 +74,18 @@ export function surfaceStyle(look, palette, hover = false) {
     // Colors cross-fade when the track (and so the cover) changes.
     return `${background} color: #fafafa; ` +
         'border: 1px solid rgba(255, 255, 255, 0.09); transition-duration: 450ms;';
+}
+
+/**
+ * Color at the right end of a painted surface, clear and as painted, so
+ * something laid over that end can fade into it. Null for 'system'.
+ */
+export function edgeColors(look, palette, hover = false) {
+    if (look.design === 'system')
+        return null;
+    const base = look.design === 'glass' ? [22, 22, 28] : paletteFor(look, palette).end;
+    const color = lighten(base, hover ? 0.1 : 0);
+    return {clear: rgba(color, 0), solid: rgba(color, look.opacity)};
 }
 
 /** The highlight color: the cover's accent, or white-ish without one. */
